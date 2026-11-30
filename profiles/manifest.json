@@ -1,0 +1,104 @@
+{
+  "schemaVersion": 1,
+  "recordedAt": "2026-11-30",
+  "profiles": [
+    {
+      "id": "docker-cli",
+      "name": "Docker CLI --env-file behavior via pkg/kvfile",
+      "upstream": {
+        "repository": "https://github.com/docker/cli",
+        "module": "github.com/docker/cli",
+        "package": "pkg/kvfile",
+        "release": "v29.10.1",
+        "commit": "c48360f51c53d2029ab6721ad4d012f9e14df846",
+        "api": [
+          "func Parse(filename string, lookupFn func(key string) (value string, found bool)) ([]string, error)",
+          "func ParseFromReader(r io.Reader, lookupFn func(key string) (value string, found bool)) ([]string, error)"
+        ],
+        "options": "lookupFn supplies base-environment defaults for valueless keys; the CLI wires --env-file through cli/command/container/opts.go (opts.ReadKVEnvStrings)"
+      },
+      "license": {
+        "spdx": "Apache-2.0",
+        "url": "https://github.com/docker/cli/blob/v29.10.1/LICENSE"
+      },
+      "knownLimitations": [
+        "Line-delimited KEY[=VALUE] only; no interpolation, substitution, or escaping; quotes are literal characters",
+        "Rejects invalid UTF-8 and keys containing space/tab; any such error aborts the whole parse",
+        "Returns raw KEY=VALUE strings; further splitting/validation is the caller's job, not the parser's",
+        "A bare KEY without '=' is omitted from the result unless lookupFn provides a default",
+        "Line length is limited to bufio.MaxScanTokenSize (64 KiB)"
+      ]
+    },
+    {
+      "id": "compose",
+      "name": "Compose env file parsing via compose-go dotenv",
+      "upstream": {
+        "repository": "https://github.com/compose-spec/compose-go",
+        "module": "github.com/compose-spec/compose-go/v2",
+        "package": "dotenv",
+        "release": "v2.17.0",
+        "commit": "3423c006297ef92ab8629e491aefd888600c68ff",
+        "api": [
+          "func ParseWithLookup(r io.Reader, lookupFn LookupFn) (map[string]string, error)",
+          "func UnmarshalBytesWithLookup(src []byte, lookupFn LookupFn) (map[string]string, error)"
+        ],
+        "options": "lookupFn resolves lookups against the base environment and previously parsed variables; values are interpolated ($VAR, ${VAR}, ${VAR:-default}, $$ escapes)"
+      },
+      "license": {
+        "spdx": "Apache-2.0",
+        "url": "https://github.com/compose-spec/compose-go/blob/v2.17.0/LICENSE"
+      },
+      "knownLimitations": [
+        "Library-level parse only; does not model Compose YAML resolution, per-service env precedence, or final process.env population",
+        "Interpolation semantics are compose-go's own and intentionally differ from the other three profiles"
+      ]
+    },
+    {
+      "id": "node-dotenv",
+      "name": "Node dotenv default parse()",
+      "upstream": {
+        "repository": "https://github.com/motdotla/dotenv",
+        "module": "npm:dotenv",
+        "package": "lib/main.js",
+        "release": "v18.0.10",
+        "commit": "7ed8f363671d3d2027b52cdce4b72b0004d0411a",
+        "api": [
+          "dotenv.parse(src: string | Buffer, options?: { fast?: boolean }): Record<string, string>"
+        ],
+        "options": "The default regex parser (parse -> parseRegex) is certified; the opt-in fast parser (options.fast = true) is excluded from the certified profile"
+      },
+      "license": {
+        "spdx": "BSD-2-Clause",
+        "url": "https://github.com/motdotla/dotenv/blob/v18.0.10/LICENSE"
+      },
+      "knownLimitations": [
+        "No variable interpolation; $VAR sequences are preserved literally",
+        "Invalid lines are skipped silently and duplicate keys keep the last value",
+        "Multiline values are supported only inside double quotes; unterminated-quote behavior is upstream-defined and certified as-is"
+      ]
+    },
+    {
+      "id": "python-dotenv",
+      "name": "python-dotenv dotenv_values(interpolate=True)",
+      "upstream": {
+        "repository": "https://github.com/theskumar/python-dotenv",
+        "module": "pypi:python-dotenv",
+        "package": "src/dotenv (main.py, parser.py)",
+        "release": "v1.2.4",
+        "commit": "a565c2cc41599c48eabc6b7b7f5b826d43c5a6d7",
+        "api": [
+          "dotenv_values(stream=None, *, interpolate=True) -> dict[str, str | None]"
+        ],
+        "options": "interpolate=True resolves ${NAME} and ${NAME:-default} against the base environment first, then previously parsed values; a key without a value parses to None (the null state)"
+      },
+      "license": {
+        "spdx": "BSD-3-Clause",
+        "url": "https://github.com/theskumar/python-dotenv/blob/v1.2.4/LICENSE"
+      },
+      "knownLimitations": [
+        "Values may be None; EnvDrift reports this as the null state, distinct from missing and empty",
+        "Only dotenv_values(interpolate=True) is certified; other loading options (override, encoding variants, stream handling) are out of scope for v0.1"
+      ]
+    }
+  ]
+}
