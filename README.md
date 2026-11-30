@@ -1,10 +1,40 @@
 # EnvDrift
 
+[![CI](https://github.com/dhjohan/EnvDrift/actions/workflows/ci.yml/badge.svg)](https://github.com/dhjohan/EnvDrift/actions/workflows/ci.yml)
+
 EnvDrift compares how four pinned dotenv implementations parse the same file, exposing configuration drift before deployment — pure Go, no external runtimes.
+
+## Why EnvDrift
+
+Docker CLI `--env-file`, Compose, Node's `dotenv`, and Python's `python-dotenv` parse the same `.env` file differently: quoting, `$VAR` interpolation, escapes, and what counts as an error all vary. That drift usually surfaces at deploy time, when different tools disagree about the same file. EnvDrift runs one file through all four pinned implementations and reports exactly where they diverge — acceptance, key presence, nullness, and values.
+
+## Overview
 
 EnvDrift is a library-level dotenv compatibility tool. It loads a single .env file and runs it through four pinned, certified profiles — Docker CLI (pkg/kvfile), Compose (compose-go/dotenv.ParseWithLookup), Node (motdotla/dotenv), and Python (python-dotenv, interpolate=True) — then reports any divergence in acceptance, key presence, nullness, or values. It is a self-contained pure-Go binary that runs hermetically (no Node/Python at runtime, no network, no telemetry, no shell execution) and emits deterministic text, JSON, and SARIF output for CI and agent workflows.
 
 **Status:** Phase 0 skeleton. The analysis engine is not implemented yet; `envdrift check` reports incomplete analysis (exit `3`) until the comparator lands. `envdrift profiles` and `envdrift version` work today.
+
+## Quickstart
+
+```sh
+go build -o bin/envdrift ./cmd/envdrift
+
+./bin/envdrift version
+./bin/envdrift profiles    # the four pinned profiles and their upstream versions
+./bin/envdrift check .env   # Phase 0 stub: exits 3 (incomplete analysis) until the engine lands
+```
+
+## Exit codes
+
+| Code | Meaning |
+|---|---|
+| `0` | complete comparison with no non-ignored drift |
+| `1` | non-ignored drift found |
+| `2` | execution, CLI, I/O, configuration, or internal error |
+| `3` | incomplete or uncertified analysis |
+| `4` | every selected reader rejected the input |
+
+Precedence: `2 → 3 → 1 → 4 → 0`. `--fail-on never` suppresses only exit `1`. Full contract: [docs/behavior.md](docs/behavior.md).
 
 ## Certified profiles (pinned)
 
@@ -32,7 +62,15 @@ go test ./...
 go build -o bin/envdrift ./cmd/envdrift
 ```
 
-The full README with installation and usage examples is a Phase 7 deliverable.
+The full README with installation options and usage examples is a Phase 7 deliverable.
+
+## Contributing
+
+See [AGENTS.md](AGENTS.md) for conventions: build/test commands, architectural invariants, testing rules, and the PR workflow (feature branches → PRs to `main`).
+
+## Security
+
+EnvDrift runs hermetically: no network, no telemetry, no host-environment inheritance, no shell execution. Reports are redacted by default — states and value lengths only, never raw values. Never attach real dotenv files or secrets to bug reports. Details: [docs/security.md](docs/security.md).
 
 ## License
 
