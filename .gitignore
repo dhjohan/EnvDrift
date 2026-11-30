@@ -3,3 +3,6 @@ dist/
 coverage.out
 coverage.html
 *.exe
+oracle/bin/
+oracle/.venv/
+oracle/node/node_modules/
