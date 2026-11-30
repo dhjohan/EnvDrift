@@ -1,0 +1,119 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://envdrift.dev/schemas/report.schema.v1.json",
+  "title": "EnvDrift Report",
+  "description": "Draft JSON schema v1 for `envdrift check --format json` output. Frozen for v0.1: schemaVersion stays 1 and changes must be additive and backward compatible. Reports are deterministic: they contain no timestamps, no host paths beyond the given input source, and no raw values unless --show-values was used.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "tool", "input", "options", "profiles", "findings", "summary"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "tool": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "version"],
+      "properties": {
+        "name": { "const": "envdrift" },
+        "version": { "type": "string", "minLength": 1 }
+      }
+    },
+    "input": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source", "digestSha256", "sizeBytes", "encoding", "lineEnding"],
+      "properties": {
+        "source": { "type": "string", "description": "Input file path as given on the command line, or \"-\" for stdin." },
+        "digestSha256": { "type": "string", "pattern": "^[0-9a-f]{64}$", "description": "SHA-256 of the exact input bytes." },
+        "sizeBytes": { "type": "integer", "minimum": 0 },
+        "encoding": { "enum": ["utf-8", "utf-8-bom"] },
+        "lineEnding": { "enum": ["lf", "crlf", "cr", "mixed"] }
+      }
+    },
+    "options": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["profiles", "format", "showValues", "failOn", "baseEnvProvided", "baseEnvKeyCount"],
+      "properties": {
+        "profiles": { "type": "array", "items": { "type": "string" }, "minItems": 1 },
+        "format": { "enum": ["text", "json", "sarif"] },
+        "showValues": { "type": "boolean", "description": "True when --show-values was used; then findings may contain escaped concrete values." },
+        "failOn": { "enum": ["drift", "never"] },
+        "onlyKey": { "type": ["string", "null"] },
+        "ignore": { "type": "array", "items": { "type": "string", "pattern": "^ENV_[A-Z_]+:.+$" } },
+        "baseEnvProvided": { "type": "boolean" },
+        "baseEnvKeyCount": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "profiles": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "release", "commit", "accepted", "keyCount"],
+        "properties": {
+          "id": { "type": "string" },
+          "release": { "type": "string" },
+          "commit": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+          "accepted": { "type": "boolean", "description": "False when the profile rejected the input (or analysis is incomplete)." },
+          "keyCount": { "type": "integer", "minimum": 0, "description": "Number of keys the profile returned; 0 for rejected/partial parses." },
+          "diagnostic": { "type": ["string", "null"], "description": "Sanitized, value-free parser diagnostic; error wording alone is not drift." }
+        }
+      }
+    },
+    "findings": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/finding" }
+    },
+    "summary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["findingCount", "ignoredCount", "byRuleId", "exitCode"],
+      "properties": {
+        "findingCount": { "type": "integer", "minimum": 0 },
+        "ignoredCount": { "type": "integer", "minimum": 0, "description": "Findings suppressed by --ignore / --only-key." },
+        "byRuleId": { "type": "object", "additionalProperties": { "type": "integer", "minimum": 0 } },
+        "exitCode": { "enum": [0, 1, 2, 3, 4] }
+      }
+    }
+  },
+  "$defs": {
+    "ruleId": {
+      "enum": [
+        "ENV_PARSE_ACCEPTANCE_DRIFT",
+        "ENV_KEY_PRESENCE_DRIFT",
+        "ENV_NULLNESS_DRIFT",
+        "ENV_VALUE_DRIFT",
+        "ENV_ANALYSIS_INCOMPLETE"
+      ]
+    },
+    "valueState": { "enum": ["missing", "null", "empty", "string"] },
+    "profileState": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["state"],
+      "properties": {
+        "state": { "$ref": "#/$defs/valueState" },
+        "accepted": { "type": "boolean", "description": "Set on acceptance-drift findings to show which profiles accepted the input." },
+        "valueLength": { "type": "integer", "minimum": 0, "description": "UTF-8 byte length of a concrete value; present when state is \"string\" in default redacted output." },
+        "value": { "type": "string", "description": "JSON-escaped concrete value; present only when --show-values was used and state is \"string\"." }
+      }
+    },
+    "finding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ruleId", "key", "profiles"],
+      "properties": {
+        "ruleId": { "$ref": "#/$defs/ruleId" },
+        "key": { "type": ["string", "null"], "description": "Affected key, or null for file-level findings (acceptance drift, incomplete analysis)." },
+        "profiles": {
+          "type": "object",
+          "description": "Per-profile outcome for this finding's key.",
+          "additionalProperties": { "$ref": "#/$defs/profileState" }
+        },
+        "ignored": { "type": "boolean" },
+        "detail": { "type": "string", "description": "Sanitized description; never contains raw values or source lines." }
+      }
+    }
+  }
+}

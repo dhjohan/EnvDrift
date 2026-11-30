@@ -1,0 +1,75 @@
+# Architecture
+
+## Product promise
+
+> **EnvDrift compares how four pinned dotenv implementations parse and resolve
+> the same file, exposing configuration drift before deployment.**
+
+v0.1 compares **library-level behavior**, not complete deployment behavior.
+
+## Data flow
+
+```
+                  ┌─ Docker CLI adapter ─┐
+Input bytes ──────┼─ Compose adapter ────┼──> Normalized outcomes
++ base environment├─ Node adapter ───────┤          │
+                  └─ Python adapter ─────┘          ▼
+                                            Deterministic comparator
+                                                       │
+                                     ┌─────────────────┼─────────────────┐
+                                     ▼                 ▼                 ▼
+                                   Text             JSON/SARIF       Optional HTML
+```
+
+1. **Input loading** reads the file/stdin bytes once, validates UTF-8 and the
+   size limit, and validates the `--base-env` JSON.
+2. Each **adapter** independently parses the same bytes with its pinned
+   upstream semantics and produces a normalized outcome (acceptance + key/value
+   states + sanitized diagnostics).
+3. The **comparator** computes the union of keys, compares acceptance, applies
+   partial-parse quarantine, compares values exactly, and emits findings in a
+   stable order.
+4. **Reporters** render text, JSON (schema v1), or SARIF. stdout carries only
+   the requested report; diagnostics go to stderr.
+
+## Non-negotiable decisions
+
+- Pure-Go, self-contained production binary.
+- Independent adapters; **no shared universal dotenv parser**.
+- Direct upstream Go implementations for Docker and Compose.
+- Source-faithful, bug-compatible Node and Python ports.
+- Real implementations are used as **CI oracles only**, never as production
+  subprocesses.
+- Exact upstream versions and options pinned per release (see
+  [`profiles.md`](profiles.md) and `profiles/manifest.json`).
+- Empty base environment and redacted reports by default.
+- No network access, telemetry, host-environment inheritance, or shell execution.
+- Four certified profiles are required for public v0.1.
+- Correctness gates take precedence over the schedule.
+
+## Repository layout
+
+```
+cmd/envdrift/        CLI entrypoint
+internal/cli/        command dispatch, exit codes
+internal/version/    release version constant
+profiles/            pinned profile manifest (embedded) + loader
+docs/                specifications and ADRs (docs/adr/)
+schemas/             JSON schema v1 for reports
+.github/workflows/   CI (format, vet, unit tests, builds)
+```
+
+## Architectural decision records
+
+- [ADR-0001: Independent adapters](adr/0001-independent-adapters.md)
+- [ADR-0002: Single-binary runtime](adr/0002-single-binary-runtime.md)
+- [ADR-0003: Hermetic execution](adr/0003-hermetic-execution.md)
+- [ADR-0004: Upstream-generated golden fixtures](adr/0004-upstream-golden-fixtures.md)
+- [ADR-0005: Fail-closed unsupported behavior](adr/0005-fail-closed-unsupported-behavior.md)
+
+## Determinism and hermeticity
+
+- No timestamps, randomness, map-iteration order, or host state leaks into
+  reports; repeated runs are byte-identical.
+- No network, no telemetry, no reading of the host environment unless explicitly
+  provided via `--base-env`, and no shell execution of input content.
