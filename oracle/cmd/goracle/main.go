@@ -70,7 +70,7 @@ func main() {
 			out.Values[k] = mkState(v)
 		}
 	case "compose":
-		m, err := composedotenv.UnmarshalBytesWithLookup(data, lookup)
+		m, err := composedotenv.ParseWithLookup(bytes.NewReader(data), lookup)
 		if err != nil {
 			out.Error = err.Error()
 			break

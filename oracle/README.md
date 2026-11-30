@@ -11,7 +11,7 @@ the production module stays dependency-light.
 | Profile | Runner | Pinned dependency |
 |---|---|---|
 | `docker-cli` | `cmd/goracle` (Go) → `github.com/docker/cli/pkg/kvfile` | docker/cli v29.10.1 (`go.mod`/`go.sum`) |
-| `compose` | `cmd/goracle` (Go) → `compose-go/v2/dotenv.UnmarshalBytesWithLookup` | compose-go v2.17.0 (`go.mod`/`go.sum`) |
+| `compose` | `cmd/goracle` (Go) → `compose-go/v2/dotenv.ParseWithLookup` (the certified entrypoint; it strips the UTF-8 BOM before parsing) | compose-go v2.17.0 (`go.mod`/`go.sum`) |
 | `node-dotenv` | `node/runner.cjs` → `dotenv.parse()` (default regex parser) | dotenv 18.0.10 (`node/package-lock.json`) |
 | `python-dotenv` | `python/runner.py` → `dotenv_values(interpolate=True)` | python-dotenv 1.2.4 (`python/requirements.txt`, hash-pinned) |
 
