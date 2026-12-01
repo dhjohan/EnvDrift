@@ -10,6 +10,7 @@ import (
 
 	"github.com/envdrift/envdrift/internal/adapters/compose"
 	"github.com/envdrift/envdrift/internal/adapters/dockercli"
+	"github.com/envdrift/envdrift/internal/adapters/nodedotenv"
 	"github.com/envdrift/envdrift/internal/compare"
 	"github.com/envdrift/envdrift/internal/core"
 	"github.com/envdrift/envdrift/internal/input"
@@ -101,8 +102,9 @@ func knownRule(rule string) bool {
 
 func adapterRegistry() map[string]core.Profile {
 	return map[string]core.Profile{
-		"docker-cli": dockercli.New(),
-		"compose":    compose.New(),
+		"docker-cli":  dockercli.New(),
+		"compose":     compose.New(),
+		"node-dotenv": nodedotenv.New(),
 	}
 }
 

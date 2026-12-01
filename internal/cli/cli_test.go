@@ -123,6 +123,17 @@ func TestCheckUniversalRejection(t *testing.T) {
 	}
 }
 
+func TestNodeProfileEndToEnd(t *testing.T) {
+	p := tempFixture(t, "A=1\n")
+	code, out, _ := run(t, "check", p, "--profiles", "node-dotenv")
+	if code != ExitOK {
+		t.Fatalf("exit = %d, want 0; out=%s", code, out)
+	}
+	if strings.Contains(out, "ENV_ANALYSIS_INCOMPLETE") {
+		t.Fatalf("node-dotenv must be fully served by the CLI: %s", out)
+	}
+}
+
 func TestCheckUnknownProfile(t *testing.T) {
 	p := tempFixture(t, "A=1\n")
 	code, _, _ := run(t, "check", p, "--profiles", "bogus")
