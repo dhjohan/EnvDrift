@@ -101,6 +101,9 @@ func parseBindings(s []rune) []binding {
 		if hasPrefix(s, pos, "export") && pos+6 < len(s) && isNonNewlineWS(s[pos+6]) {
 			pos = skipNonNewlineWS(s, pos+6)
 		}
+		if pos >= len(s) {
+			break
+		}
 		key, value, next := parseBinding(s, pos)
 		if key != "" {
 			out = append(out, binding{key: key, value: value})

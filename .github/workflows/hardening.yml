@@ -1,0 +1,34 @@
+# Scheduled hardening: longer fuzz runs and the full differential suites.
+# Per-change CI stays fast; this runs weekly and on manual dispatch.
+name: Hardening
+
+on:
+  schedule:
+    - cron: "0 7 * * 3"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fuzz:
+    name: fuzz + differential (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: full test suite
+        run: go test ./...
+      - name: fuzz adapters
+        run: go test ./internal/adapters -run=^$ -fuzz=FuzzAdaptersDeterministicAndPanicFree -fuzztime=30s
+      - name: fuzz input handling
+        run: go test ./internal/input -run=^$ -fuzz=FuzzLoadBaseEnvNeverPanics -fuzztime=30s
+      - name: fuzz report serialization
+        run: go test ./internal/report -run=^$ -fuzz=FuzzReportDeterministicAndRedacted -fuzztime=30s
