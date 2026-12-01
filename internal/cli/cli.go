@@ -38,7 +38,7 @@ Usage:
 
 Flags for check:
   --profiles a,b,c     profiles to compare (default all four)
-  --format text|json   report format (default text)
+  --format text|json|sarif  report format (default text)
   --out FILE           write the report to FILE instead of stdout
   --base-env FILE      JSON object of string values used as the base environment
   --only-key KEY       report findings for one key only
@@ -157,8 +157,8 @@ func runCheck(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "envdrift: usage: envdrift check <file|-> [flags]")
 		return ExitError
 	}
-	if *format != "text" && *format != "json" {
-		fmt.Fprintf(stderr, "envdrift: unsupported format %q (text and json are implemented)\n", *format)
+	if *format != "text" && *format != "json" && *format != "sarif" {
+		fmt.Fprintf(stderr, "envdrift: unsupported format %q (text, json, and sarif are implemented)\n", *format)
 		return ExitError
 	}
 	if *failOn != "drift" && *failOn != "never" {
@@ -287,9 +287,12 @@ func runCheck(args []string, stdout, stderr io.Writer) int {
 		_ = f
 		return code
 	}
-	if *format == "json" {
+	switch *format {
+	case "json":
 		err = report.JSON(w, r, *pretty)
-	} else {
+	case "sarif":
+		err = report.SARIF(w, r, *pretty)
+	default:
 		err = report.Text(w, r)
 	}
 	if err != nil {
@@ -307,9 +310,12 @@ func writeReportFile(path, format string, pretty bool, r report.Report) (string,
 	}
 	tmpPath := tmp.Name()
 	defer os.Remove(tmpPath)
-	if format == "json" {
+	switch format {
+	case "json":
 		err = report.JSON(tmp, r, pretty)
-	} else {
+	case "sarif":
+		err = report.SARIF(tmp, r, pretty)
+	default:
 		err = report.Text(tmp, r)
 	}
 	if err != nil {

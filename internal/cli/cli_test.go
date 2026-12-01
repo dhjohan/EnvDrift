@@ -171,6 +171,39 @@ func TestCheckJSONDeterministic(t *testing.T) {
 	}
 }
 
+func TestCheckSARIFOutput(t *testing.T) {
+	p := tempFixture(t, "A=${VAR:-default}\n")
+	base := tempBaseEnv(t, `{"VAR":"base-var"}`)
+	code, out, _ := run(t, "check", p, "--profiles", "docker-cli,compose", "--base-env", base, "--format", "sarif")
+	if code != ExitDrift {
+		t.Fatalf("exit = %d, want 1", code)
+	}
+	var log struct {
+		Version string `json:"version"`
+		Runs    []struct {
+			Tool struct {
+				Driver struct {
+					Rules []struct {
+						ID string `json:"id"`
+					} `json:"rules"`
+				} `json:"driver"`
+			} `json:"tool"`
+			Results []struct {
+				RuleID string `json:"ruleId"`
+			} `json:"results"`
+		} `json:"runs"`
+	}
+	if err := json.Unmarshal([]byte(out), &log); err != nil {
+		t.Fatalf("invalid SARIF: %v\n%s", err, out)
+	}
+	if log.Version != "2.1.0" || len(log.Runs[0].Tool.Driver.Rules) != 5 {
+		t.Fatalf("SARIF structure unexpected: %s", out)
+	}
+	if log.Runs[0].Results[0].RuleID != "ENV_VALUE_DRIFT" {
+		t.Fatalf("result rule = %q", log.Runs[0].Results[0].RuleID)
+	}
+}
+
 func TestCheckOutLeavesStdoutEmpty(t *testing.T) {
 	p := tempFixture(t, "A=1\n")
 	out := filepath.Join(t.TempDir(), "report.json")
