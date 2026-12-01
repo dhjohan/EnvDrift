@@ -39,6 +39,11 @@ where each value is `{state: null|empty|string, value?}`.
 - Committed fixtures (`fixtures/cases/`) contain synthetic values only.
 - `--check` runs the corpus twice and requires byte-identical outcomes, then
   compares against the committed `oracle/outcomes/golden.jsonl`.
+- JSON cannot represent invalid UTF-8: Go's `encoding/json` replaces invalid
+  bytes with U+FFFD when serializing, so goldens store that sanitized form.
+  Differential tests normalize adapter values with `strings.ToValidUTF8`
+  before comparing; the report layer's JSON encoder applies the same
+  sanitization, keeping end-to-end output deterministic.
 - CI (`.github/workflows/oracle.yml`) runs `--setup --write` + `--check` on
   Linux, macOS, and Windows, on PRs touching `oracle/**`/`fixtures/**`, on
   manual dispatch, and weekly. Material platform differences must be

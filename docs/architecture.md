@@ -51,12 +51,19 @@ Input bytes ──────┼─ Compose adapter ────┼──> Norm
 
 ```
 cmd/envdrift/        CLI entrypoint
-internal/cli/        command dispatch, exit codes
+internal/cli/        command dispatch, flags, exit codes
+internal/core/       value states, findings, Profile interface, ProfileResult
+internal/input/      input loading (UTF-8/size/line endings), base-env validation
+internal/compare/    deterministic comparator + exit-code evaluation
+internal/report/     text and JSON (schema v1) renderers
+internal/adapters/   per-profile adapters (dockercli, compose; node/python in Phases 3-4)
 internal/version/    release version constant
 profiles/            pinned profile manifest (embedded) + loader
+oracle/              test-only oracle runners (separate Go module)
+fixtures/            synthetic adversarial corpus + simulated base env
 docs/                specifications and ADRs (docs/adr/)
 schemas/             JSON schema v1 for reports
-.github/workflows/   CI (format, vet, unit tests, builds)
+.github/workflows/   CI (format, vet, unit tests, builds) + oracle certification
 ```
 
 ## Oracles (test-only)
