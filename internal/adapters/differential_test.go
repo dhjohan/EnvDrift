@@ -10,6 +10,7 @@ import (
 	"github.com/envdrift/envdrift/internal/adapters/compose"
 	"github.com/envdrift/envdrift/internal/adapters/dockercli"
 	"github.com/envdrift/envdrift/internal/adapters/nodedotenv"
+	"github.com/envdrift/envdrift/internal/adapters/pythondotenv"
 	"github.com/envdrift/envdrift/internal/core"
 )
 
@@ -70,9 +71,10 @@ func TestAdaptersMatchUpstreamOracle(t *testing.T) {
 		t.Fatal(err)
 	}
 	registry := map[string]core.Profile{
-		"docker-cli":  dockercli.New(),
-		"compose":     compose.New(),
-		"node-dotenv": nodedotenv.New(),
+		"docker-cli":    dockercli.New(),
+		"compose":       compose.New(),
+		"node-dotenv":   nodedotenv.New(),
+		"python-dotenv": pythondotenv.New(),
 	}
 	records := loadGolden(t)
 	checked := 0
@@ -119,8 +121,8 @@ func TestAdaptersMatchUpstreamOracle(t *testing.T) {
 			}
 		})
 	}
-	if checked != 150 {
-		t.Fatalf("checked %d records, want 150 (50 fixtures x 3 profiles)", checked)
+	if checked != 200 {
+		t.Fatalf("checked %d records, want 200 (50 fixtures x 4 profiles)", checked)
 	}
 }
 

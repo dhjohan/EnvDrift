@@ -81,6 +81,16 @@ reader version.
   Node's WHATWG semantics (one U+FFFD per invalid byte, one per truncated
   sequence prefix) rather than Go's `strings.ToValidUTF8` run-collapsing.
   The opt-in fast parser remains excluded.
+- `python-dotenv` is a source-faithful Go port of the binding parser and
+  `resolve_variables` (override=True). It reproduces Python's universal-newline
+  conversion (text-mode reading turns CRLF/CR into LF before parsing, including
+  inside multiline quotes), one-leading-BOM stripping, quoted/unquoted keys,
+  error-binding recovery (invalid lines are dropped), bare keys as `None`
+  (null state), `${NAME}`/`${NAME:-default}` interpolation with base env first
+  and previously parsed values taking precedence, and null references resolving
+  to empty. Certified on the 50-case corpus plus a 200-case fixed-seed
+  differential corpus (`fixtures/differential/python-seeded.jsonl`, generated
+  by the real Python oracle via `python oracle/gen_python_differential.py`).
 
 ## Oracle rule
 

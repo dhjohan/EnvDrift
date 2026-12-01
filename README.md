@@ -12,7 +12,7 @@ Docker CLI `--env-file`, Compose, Node's `dotenv`, and Python's `python-dotenv` 
 
 EnvDrift is a library-level dotenv compatibility tool. It loads a single .env file and runs it through four pinned, certified profiles — Docker CLI (pkg/kvfile), Compose (compose-go/dotenv.ParseWithLookup), Node (motdotla/dotenv), and Python (python-dotenv, interpolate=True) — then reports any divergence in acceptance, key presence, nullness, or values. It is a self-contained pure-Go binary that runs hermetically (no Node/Python at runtime, no network, no telemetry, no shell execution) and emits deterministic text, JSON, and SARIF output for CI and agent workflows.
 
-**Status:** Phase 3. `envdrift check` compares three profiles (`docker-cli`, `compose`, `node-dotenv`) with deterministic text/JSON output and contract exit codes; all three are differential-certified against the pinned upstream oracles (including a 200-case fixed-seed Node differential corpus). The Python adapter lands in Phase 4 (selecting it reports incomplete analysis, exit `3`). `envdrift profiles` and `envdrift version` work today.
+**Status:** Phase 4. `envdrift check` compares all four certified profiles (`docker-cli`, `compose`, `node-dotenv`, `python-dotenv`) with deterministic text/JSON output and contract exit codes; all four are differential-certified against the pinned upstream oracles (50-case corpus plus 200-case fixed-seed differential corpora for Node and Python). `envdrift profiles` and `envdrift version` work today.
 
 ## Quickstart
 

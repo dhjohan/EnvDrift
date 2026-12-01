@@ -18,7 +18,7 @@ EnvDrift compares how four pinned dotenv implementations parse and resolve the s
 - `internal/input/` — input loading (UTF-8/size/line endings), base-env validation
 - `internal/compare/` — deterministic comparator + exit-code evaluation
 - `internal/report/` — text and JSON (schema v1) renderers
-- `internal/adapters/` — per-profile adapters (`dockercli`, `compose`, `nodedotenv`; python in Phase 4)
+- `internal/adapters/` — per-profile adapters (`dockercli`, `compose`, `nodedotenv`, `pythondotenv`)
 - `profiles/` — pinned profile manifest (`manifest.json`, embedded into the binary) + loader
 - `oracle/` — test-only oracle runners (separate Go module; locked Node/Python/Go deps) — never imported by the binary
 - `fixtures/` — synthetic adversarial corpus + simulated base env
@@ -68,7 +68,7 @@ Unix conveniences: `make fmt`, `make vet`, `make test`, `make build`. On Windows
 
 - Work on feature branches (`phase-N-…`), open PRs to `main`. PR #1 carries Phase 0.
 - Execution rule: build the truth oracle first, certify each adapter independently, and never advance presentation work ahead of behavioral correctness.
-- Roadmap: Phase 0 done (PR #1), docs done (PR #2), Phase 1 done (PR #3 — oracle runners + adversarial corpus), Phase 2 done (PR #4 — core + Docker/Compose vertical slice); Phase 3 in progress — Node adapter (`internal/adapters/nodedotenv`) with fixed-seed differential corpus (`fixtures/differential/node-seeded.jsonl`, regenerate via `python oracle/gen_node_differential.py`).
+- Roadmap: Phase 0 done (PR #1), docs done (PR #2), Phase 1 done (PR #3 — oracle), Phase 2 done (PR #4 — vertical slice), Phase 3 done (PR #5 — Node adapter); Phase 4 in progress — Python adapter (`internal/adapters/pythondotenv`) with fixed-seed differential corpus (`fixtures/differential/python-seeded.jsonl`, regenerate via `python oracle/gen_python_differential.py`).
 
 ## Safety
 

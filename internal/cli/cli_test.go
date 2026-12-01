@@ -75,14 +75,14 @@ func TestCheckMissingFileIsIOError(t *testing.T) {
 	}
 }
 
-func TestCheckDefaultProfilesIncomplete(t *testing.T) {
+func TestCheckDefaultProfilesComplete(t *testing.T) {
 	p := tempFixture(t, "A=1\n")
 	code, out, _ := run(t, "check", p)
-	if code != ExitIncomplete {
-		t.Fatalf("exit = %d, want %d", code, ExitIncomplete)
+	if code != ExitOK {
+		t.Fatalf("exit = %d, want %d (all four profiles implemented); out=%s", code, ExitOK, out)
 	}
-	if !strings.Contains(out, "ENV_ANALYSIS_INCOMPLETE") {
-		t.Fatalf("stdout = %q, want incomplete finding", out)
+	if strings.Contains(out, "ENV_ANALYSIS_INCOMPLETE") {
+		t.Fatalf("default profiles must be complete: %s", out)
 	}
 }
 
@@ -134,6 +134,17 @@ func TestNodeProfileEndToEnd(t *testing.T) {
 	}
 }
 
+func TestPythonProfileEndToEnd(t *testing.T) {
+	p := tempFixture(t, "A=1\n")
+	code, out, _ := run(t, "check", p, "--profiles", "python-dotenv")
+	if code != ExitOK {
+		t.Fatalf("exit = %d, want 0; out=%s", code, out)
+	}
+	if strings.Contains(out, "ENV_ANALYSIS_INCOMPLETE") {
+		t.Fatalf("python-dotenv must be fully served by the CLI: %s", out)
+	}
+}
+
 func TestCheckUnknownProfile(t *testing.T) {
 	p := tempFixture(t, "A=1\n")
 	code, _, _ := run(t, "check", p, "--profiles", "bogus")
@@ -180,11 +191,13 @@ func TestCheckOutLeavesStdoutEmpty(t *testing.T) {
 }
 
 func TestIncompletePrecedenceOverDrift(t *testing.T) {
-	p := tempFixture(t, "A=${VAR:-default}\n")
-	base := tempBaseEnv(t, `{"VAR":"base-var"}`)
-	code, out, _ := run(t, "check", p, "--base-env", base)
+	p := tempFixture(t, "A=\xff\n")
+	code, out, _ := run(t, "check", p, "--format", "json")
 	if code != ExitIncomplete {
-		t.Fatalf("exit = %d, want 3 (incomplete takes precedence over drift); out=%s", code, out)
+		t.Fatalf("exit = %d, want 3 (incomplete takes precedence); out=%s", code, out)
+	}
+	if !strings.Contains(out, "ENV_ANALYSIS_INCOMPLETE") {
+		t.Fatalf("expected incomplete finding: %s", out)
 	}
 }
 
