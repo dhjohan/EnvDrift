@@ -59,6 +59,16 @@ schemas/             JSON schema v1 for reports
 .github/workflows/   CI (format, vet, unit tests, builds)
 ```
 
+## Oracles (test-only)
+
+Golden semantic outcomes are produced only by the pinned upstream
+implementations running in `oracle/` (separate Go module with locked
+Node/Python/Go dependencies, explicit simulated base environment from
+`fixtures/base-env.json`). The production binary never calls them. Committed
+goldens live in `oracle/outcomes/golden.jsonl` and are verified reproducible by
+`.github/workflows/oracle.yml` on Linux, macOS, and Windows. See
+[oracle/README.md](../oracle/README.md) and ADR-0004.
+
 ## Architectural decision records
 
 - [ADR-0001: Independent adapters](adr/0001-independent-adapters.md)

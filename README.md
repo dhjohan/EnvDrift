@@ -54,6 +54,7 @@ Exact commits, APIs, licenses, and known limitations: `profiles/manifest.json` a
 - [docs/profiles.md](docs/profiles.md) — profile pins and limitations
 - [docs/json-schema.md](docs/json-schema.md) — report schema v1
 - [docs/security.md](docs/security.md) — hermeticity and secret safety
+- [oracle/README.md](oracle/README.md) — pinned upstream oracle runners and golden outcomes (test tooling only)
 
 ## Build and test
 

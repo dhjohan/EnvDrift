@@ -1,0 +1,47 @@
+# Oracle certification workflow: runs the pinned upstream implementations over
+# the fixture corpus and verifies the committed golden outcomes are
+# reproducible. Test-only; the production binary never depends on this.
+# Action SHA pinning lands with Phase 7 release engineering.
+name: Oracle
+
+on:
+  pull_request:
+    paths: ["oracle/**", "fixtures/**", ".github/workflows/oracle.yml"]
+  workflow_dispatch:
+  schedule:
+    - cron: "0 6 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  oracle:
+    name: oracle (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: oracle/go.mod
+          cache: true
+          cache-dependency-path: oracle/go.sum
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: oracle/node/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: provision locked oracle dependencies
+        run: python oracle/run_all.py --setup
+      - name: regenerate golden outcomes
+        run: python oracle/run_all.py --write
+      - name: committed goldens must be unchanged
+        run: git diff --exit-code -- oracle/outcomes/golden.jsonl
+      - name: verify determinism and golden match
+        run: python oracle/run_all.py --check

@@ -15,9 +15,11 @@ EnvDrift compares how four pinned dotenv implementations parse and resolve the s
 - `cmd/envdrift/` — CLI entrypoint
 - `internal/cli/`, `internal/version/` — command dispatch, exit codes, version constant
 - `profiles/` — pinned profile manifest (`manifest.json`, embedded into the binary) + loader
+- `oracle/` — test-only oracle runners (separate Go module; locked Node/Python/Go deps) — never imported by the binary
+- `fixtures/` — synthetic adversarial corpus + simulated base env
 - `docs/` — specifications; `docs/adr/` — ADRs
 - `schemas/` — JSON report schema v1
-- `.github/workflows/` — CI
+- `.github/workflows/` — CI (`ci.yml`) and oracle certification (`oracle.yml`)
 
 ## Commands
 
@@ -33,6 +35,7 @@ Unix conveniences: `make fmt`, `make vet`, `make test`, `make build`. On Windows
 ## Code conventions
 
 - Pure Go, stdlib-first, minimal third-party dependencies. No external runtimes (Node/Python) and no production subprocesses — upstream code runs only as CI oracles.
+- **No code comments.** Agents must not add comments to code — no doc comments, no inline comments, no block comments. Keep code self-explanatory through clear naming and structure; documentation lives in `docs/`, `README.md`, and `AGENTS.md`, not in source files.
 - gofmt-clean and vet-clean before committing.
 - No network access, telemetry, host-environment inheritance, or shell execution anywhere in the binary.
 - Deterministic output: no timestamps, stable ordering, byte-identical repeated runs.
@@ -48,6 +51,7 @@ Unix conveniences: `make fmt`, `make vet`, `make test`, `make build`. On Windows
 - Committed fixtures contain synthetic values only. Never commit real dotenv files or secrets.
 - Every fixture must be classifiable as accepted / rejected / incomplete.
 - CI must pass on Linux, macOS, and Windows.
+- Oracle workflow: `python oracle/run_all.py --setup --write` to (re)generate `oracle/outcomes/golden.jsonl`; `--check` must pass (deterministic and identical to the committed golden). Goldens are committed and reviewed like code; `oracle.yml` runs this on PRs touching `oracle/**`/`fixtures/**`, weekly, and on all three desktop OSes.
 
 ## Contract stability
 
@@ -59,7 +63,7 @@ Unix conveniences: `make fmt`, `make vet`, `make test`, `make build`. On Windows
 
 - Work on feature branches (`phase-N-…`), open PRs to `main`. PR #1 carries Phase 0.
 - Execution rule: build the truth oracle first, certify each adapter independently, and never advance presentation work ahead of behavioral correctness.
-- Roadmap: Phase 0 is done; next is Phase 1 (upstream oracle runners + adversarial corpus).
+- Roadmap: Phase 0 done (PR #1), docs done (PR #2); Phase 1 in progress — upstream oracle runners + adversarial corpus (`oracle/`, `fixtures/`).
 
 ## Safety
 

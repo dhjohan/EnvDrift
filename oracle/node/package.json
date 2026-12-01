@@ -1,0 +1,9 @@
+{
+  "name": "envdrift-oracle-node",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Oracle runner for the node-dotenv profile (pinned dotenv 18.0.10). Test tooling only; never shipped in the binary.",
+  "dependencies": {
+    "dotenv": "18.0.10"
+  }
+}

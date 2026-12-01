@@ -1,5 +1,3 @@
-// Command envdrift compares how four pinned dotenv implementations parse and
-// resolve the same file, exposing configuration drift before deployment.
 package main
 
 import (
