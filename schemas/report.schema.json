@@ -23,9 +23,9 @@
       "required": ["source", "digestSha256", "sizeBytes", "encoding", "lineEnding"],
       "properties": {
         "source": { "type": "string", "description": "Input file path as given on the command line, or \"-\" for stdin." },
-        "digestSha256": { "type": "string", "pattern": "^[0-9a-f]{64}$", "description": "SHA-256 of the exact input bytes." },
+        "digestSha256": { "type": "string", "pattern": "^$|^[0-9a-f]{64}$", "description": "SHA-256 of the exact input bytes; empty when analysis was incomplete before hashing (e.g. oversized input)." },
         "sizeBytes": { "type": "integer", "minimum": 0 },
-        "encoding": { "enum": ["utf-8", "utf-8-bom"] },
+        "encoding": { "enum": ["utf-8", "utf-8-bom", "unknown"], "description": "\"unknown\" when the input is not valid UTF-8 (incomplete analysis)." },
         "lineEnding": { "enum": ["lf", "crlf", "cr", "mixed"] }
       }
     },

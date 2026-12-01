@@ -2,6 +2,9 @@ package cli
 
 import (
 	"bytes"
+	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -11,6 +14,24 @@ func run(t *testing.T, args ...string) (code int, stdout, stderr string) {
 	var out, errb bytes.Buffer
 	code = Run(args, &out, &errb)
 	return code, out.String(), errb.String()
+}
+
+func tempFixture(t *testing.T, content string) string {
+	t.Helper()
+	p := filepath.Join(t.TempDir(), "fixture.env")
+	if err := os.WriteFile(p, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+func tempBaseEnv(t *testing.T, content string) string {
+	t.Helper()
+	p := filepath.Join(t.TempDir(), "base.json")
+	if err := os.WriteFile(p, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return p
 }
 
 func TestVersion(t *testing.T) {
@@ -40,20 +61,227 @@ func TestProfilesListsAllFourPinned(t *testing.T) {
 	}
 }
 
-func TestCheckStubReportsIncomplete(t *testing.T) {
-	code, _, stderr := run(t, "check", "fixture.env")
-	if code != ExitIncomplete {
-		t.Fatalf("exit = %d, want %d (incomplete analysis)", code, ExitIncomplete)
-	}
-	if !strings.Contains(stderr, "incomplete") {
-		t.Fatalf("stderr = %q, want an incomplete-analysis diagnostic", stderr)
-	}
-}
-
 func TestCheckUsageError(t *testing.T) {
 	code, _, _ := run(t, "check")
 	if code != ExitError {
 		t.Fatalf("exit = %d, want %d", code, ExitError)
+	}
+}
+
+func TestCheckMissingFileIsIOError(t *testing.T) {
+	code, _, _ := run(t, "check", filepath.Join(t.TempDir(), "missing.env"), "--profiles", "docker-cli,compose")
+	if code != ExitError {
+		t.Fatalf("exit = %d, want %d", code, ExitError)
+	}
+}
+
+func TestCheckDefaultProfilesIncomplete(t *testing.T) {
+	p := tempFixture(t, "A=1\n")
+	code, out, _ := run(t, "check", p)
+	if code != ExitIncomplete {
+		t.Fatalf("exit = %d, want %d", code, ExitIncomplete)
+	}
+	if !strings.Contains(out, "ENV_ANALYSIS_INCOMPLETE") {
+		t.Fatalf("stdout = %q, want incomplete finding", out)
+	}
+}
+
+func TestCheckVerticalSliceClean(t *testing.T) {
+	p := tempFixture(t, "A=1\n")
+	code, out, _ := run(t, "check", p, "--profiles", "docker-cli,compose")
+	if code != ExitOK {
+		t.Fatalf("exit = %d, want %d; out=%s", code, ExitOK, out)
+	}
+}
+
+func TestCheckValueDrift(t *testing.T) {
+	p := tempFixture(t, "A=${VAR:-default}\n")
+	base := tempBaseEnv(t, `{"VAR":"base-var"}`)
+	code, out, _ := run(t, "check", p, "--profiles", "docker-cli,compose", "--base-env", base)
+	if code != ExitDrift {
+		t.Fatalf("exit = %d, want %d; out=%s", code, ExitDrift, out)
+	}
+	if !strings.Contains(out, "ENV_VALUE_DRIFT") {
+		t.Fatalf("stdout = %q, want value drift", out)
+	}
+}
+
+func TestCheckFailOnNever(t *testing.T) {
+	p := tempFixture(t, "A=${VAR:-default}\n")
+	base := tempBaseEnv(t, `{"VAR":"base-var"}`)
+	code, _, _ := run(t, "check", p, "--profiles", "docker-cli,compose", "--base-env", base, "--fail-on", "never")
+	if code != ExitOK {
+		t.Fatalf("exit = %d, want %d", code, ExitOK)
+	}
+}
+
+func TestCheckUniversalRejection(t *testing.T) {
+	p := tempFixture(t, "A B=1\n")
+	code, _, _ := run(t, "check", p, "--profiles", "docker-cli,compose")
+	if code != ExitAllRejected {
+		t.Fatalf("exit = %d, want %d", code, ExitAllRejected)
+	}
+}
+
+func TestCheckUnknownProfile(t *testing.T) {
+	p := tempFixture(t, "A=1\n")
+	code, _, _ := run(t, "check", p, "--profiles", "bogus")
+	if code != ExitError {
+		t.Fatalf("exit = %d, want %d", code, ExitError)
+	}
+}
+
+func TestCheckJSONDeterministic(t *testing.T) {
+	p := tempFixture(t, "A=1\n")
+	_, out1, _ := run(t, "check", p, "--profiles", "docker-cli,compose", "--format", "json")
+	_, out2, _ := run(t, "check", p, "--profiles", "docker-cli,compose", "--format", "json")
+	if out1 != out2 {
+		t.Fatalf("JSON output not byte-identical across runs")
+	}
+	var parsed struct {
+		SchemaVersion int `json:"schemaVersion"`
+	}
+	if err := json.Unmarshal([]byte(out1), &parsed); err != nil {
+		t.Fatalf("invalid JSON: %v\n%s", err, out1)
+	}
+	if parsed.SchemaVersion != 1 {
+		t.Fatalf("schemaVersion = %d", parsed.SchemaVersion)
+	}
+}
+
+func TestCheckOutLeavesStdoutEmpty(t *testing.T) {
+	p := tempFixture(t, "A=1\n")
+	out := filepath.Join(t.TempDir(), "report.json")
+	code, stdout, _ := run(t, "check", p, "--profiles", "docker-cli,compose", "--format", "json", "--out", out)
+	if code != ExitOK {
+		t.Fatalf("exit = %d", code)
+	}
+	if stdout != "" {
+		t.Fatalf("stdout = %q, want empty with --out", stdout)
+	}
+	data, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), `"schemaVersion":1`) {
+		t.Fatalf("report file = %s", data)
+	}
+}
+
+func TestIncompletePrecedenceOverDrift(t *testing.T) {
+	p := tempFixture(t, "A=${VAR:-default}\n")
+	base := tempBaseEnv(t, `{"VAR":"base-var"}`)
+	code, out, _ := run(t, "check", p, "--base-env", base)
+	if code != ExitIncomplete {
+		t.Fatalf("exit = %d, want 3 (incomplete takes precedence over drift); out=%s", code, out)
+	}
+}
+
+func TestUnionOfKeysPresenceDrift(t *testing.T) {
+	p := tempFixture(t, "KEY =nbsp\n")
+	code, out, _ := run(t, "check", p, "--profiles", "docker-cli,compose", "--format", "json")
+	if code != ExitDrift {
+		t.Fatalf("exit = %d, want 1; out=%s", code, out)
+	}
+	if strings.Count(out, `"ruleId":"ENV_KEY_PRESENCE_DRIFT"`) != 2 {
+		t.Fatalf("expected two presence-drift findings from the key union, got: %s", out)
+	}
+}
+
+func TestIgnoreSuppressesDrift(t *testing.T) {
+	p := tempFixture(t, "A=${VAR:-default}\n")
+	base := tempBaseEnv(t, `{"VAR":"base-var"}`)
+	code, out, _ := run(t, "check", p, "--profiles", "docker-cli,compose", "--base-env", base, "--ignore", "ENV_VALUE_DRIFT:A")
+	if code != ExitOK {
+		t.Fatalf("exit = %d, want 0 when the only finding is ignored; out=%s", code, out)
+	}
+	if !strings.Contains(out, "(ignored)") {
+		t.Fatalf("expected an ignored finding in output: %s", out)
+	}
+}
+
+func TestOnlyKeyFiltersFindings(t *testing.T) {
+	p := tempFixture(t, "A=${VAR:-default}\nB=${VAR:-other}\n")
+	base := tempBaseEnv(t, `{"VAR":"base-var"}`)
+	code, out, _ := run(t, "check", p, "--profiles", "docker-cli,compose", "--base-env", base, "--only-key", "A")
+	if code != ExitDrift {
+		t.Fatalf("exit = %d", code)
+	}
+	if strings.Contains(out, "ENV_VALUE_DRIFT B") {
+		t.Fatalf("--only-key A must filter out B: %s", out)
+	}
+	if !strings.Contains(out, "ENV_VALUE_DRIFT A") {
+		t.Fatalf("--only-key A must keep A: %s", out)
+	}
+}
+
+func TestInvalidIgnoreRejected(t *testing.T) {
+	p := tempFixture(t, "A=1\n")
+	code, _, _ := run(t, "check", p, "--profiles", "docker-cli,compose", "--ignore", "bogus")
+	if code != ExitError {
+		t.Fatalf("exit = %d, want 2", code)
+	}
+	code2, _, _ := run(t, "check", p, "--profiles", "docker-cli,compose", "--ignore", "ENV_VALUE_DRIFT:")
+	if code2 != ExitError {
+		t.Fatalf("empty ignore key: exit = %d, want 2", code2)
+	}
+}
+
+func TestIncompleteInputEmitsMachineReadableReport(t *testing.T) {
+	p := tempFixture(t, "A=\xff\n")
+	code, out, _ := run(t, "check", p, "--profiles", "docker-cli,compose", "--format", "json")
+	if code != ExitIncomplete {
+		t.Fatalf("exit = %d, want 3", code)
+	}
+	var parsed struct {
+		SchemaVersion int `json:"schemaVersion"`
+		Input         struct {
+			Encoding string `json:"encoding"`
+		} `json:"input"`
+		Profiles []struct {
+			ID string `json:"id"`
+		} `json:"profiles"`
+	}
+	if err := json.Unmarshal([]byte(out), &parsed); err != nil {
+		t.Fatalf("invalid JSON: %v\n%s", err, out)
+	}
+	if !strings.Contains(out, "ENV_ANALYSIS_INCOMPLETE") {
+		t.Fatalf("expected incomplete finding: %s", out)
+	}
+	if parsed.Input.Encoding != "unknown" {
+		t.Fatalf("encoding = %q, want unknown", parsed.Input.Encoding)
+	}
+	if len(parsed.Profiles) != 2 {
+		t.Fatalf("profiles = %d, want 2 (schema minItems 1)", len(parsed.Profiles))
+	}
+}
+
+func TestComposeDiagnosticRedacted(t *testing.T) {
+	p := tempFixture(t, "KEY=\"unterminated\n")
+	code, out, _ := run(t, "check", p, "--profiles", "compose", "--format", "json")
+	if code != ExitAllRejected {
+		t.Fatalf("exit = %d, want 4 (single profile rejected)", code)
+	}
+	if strings.Contains(out, "\"unterminated") {
+		t.Fatalf("diagnostic leaked raw value: %s", out)
+	}
+	if !strings.Contains(out, "<redacted>") {
+		t.Fatalf("expected redacted diagnostic: %s", out)
+	}
+}
+
+func TestTextSanitizesControlCharsInKeys(t *testing.T) {
+	p := tempFixture(t, "A\rB=${VAR:-x}\n")
+	base := tempBaseEnv(t, `{"VAR":"base-var"}`)
+	code, out, _ := run(t, "check", p, "--profiles", "docker-cli,compose", "--base-env", base)
+	if code != ExitDrift {
+		t.Fatalf("exit = %d, want 1; out=%q", code, out)
+	}
+	if strings.Contains(out, "\r") {
+		t.Fatalf("text output contains a raw carriage return: %q", out)
+	}
+	if !strings.Contains(out, `\x0d`) {
+		t.Fatalf("expected escaped carriage return in key: %q", out)
 	}
 }
 

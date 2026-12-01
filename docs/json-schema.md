@@ -19,7 +19,7 @@ draft 2020-12, `$id` `https://envdrift.dev/schemas/report.schema.v1.json`).
 |---|---|
 | `schemaVersion` | always `1` |
 | `tool` | `{name: "envdrift", version: string}` |
-| `input` | `source` (path or `"-"`), `digestSha256` of the exact bytes, `sizeBytes`, `encoding` (`utf-8` / `utf-8-bom`), `lineEnding` (`lf` / `crlf` / `cr` / `mixed`) |
+| `input` | `source` (path or `"-"`), `digestSha256` of the exact bytes (empty when analysis was incomplete before hashing), `sizeBytes`, `encoding` (`utf-8` / `utf-8-bom` / `unknown` for invalid UTF-8), `lineEnding` (`lf` / `crlf` / `cr` / `mixed`) |
 | `options` | effective options: selected `profiles`, `format`, `showValues`, `failOn`, `onlyKey`, `ignore[]`, `baseEnvProvided`, `baseEnvKeyCount` |
 | `profiles` | per-profile outcome: `id`, pinned `release` + `commit`, `accepted`, `keyCount`, sanitized `diagnostic` |
 | `findings` | array of findings (see below) |
