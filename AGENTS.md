@@ -68,7 +68,7 @@ Unix conveniences: `make fmt`, `make vet`, `make test`, `make build`. On Windows
 
 - Work on feature branches (`phase-N-…`), open PRs to `main`. PR #1 carries Phase 0.
 - Execution rule: build the truth oracle first, certify each adapter independently, and never advance presentation work ahead of behavioral correctness.
-- Roadmap: Phase 0 done (PR #1), docs done (PR #2), Phase 1 done (PR #3 — oracle), Phase 2 done (PR #4 — vertical slice), Phase 3 done (PR #5 — Node adapter); Phase 4 in progress — Python adapter (`internal/adapters/pythondotenv`) with fixed-seed differential corpus (`fixtures/differential/python-seeded.jsonl`, regenerate via `python oracle/gen_python_differential.py`).
+- Roadmap: Phase 0 done (PR #1), docs done (PR #2), Phase 1 done (PR #3 — oracle), Phase 2 done (PR #4 — vertical slice), Phase 3 done (PR #5 — Node adapter), Phase 4 done (PR #6 — Python adapter); Phase 5 in progress — reporting/policy/secret-safety (SARIF 2.1.0 output, JSON schema v1 validated in tests).
 
 ## Safety
 

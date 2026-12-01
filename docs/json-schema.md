@@ -40,6 +40,15 @@ Each finding has:
 - `ignored` — whether the finding was suppressed by `--ignore` / `--only-key`.
 - `detail` — sanitized description; never contains raw values or source lines.
 
+## SARIF
+
+`--format sarif` emits SARIF 2.1.0 with the five stable rule definitions
+(sorted by ID), results for non-ignored findings only, sanitized messages
+(states and value lengths, never values or snippets), and `artifactLocation`
+URIs only (no regions unless a location is proven, which v0.1 does not do).
+`runs[0].properties.exitCode` mirrors the process exit code. Output is
+deterministic and byte-identical across runs.
+
 ## Determinism and redaction rules
 
 - Reports contain **no timestamps**; identical inputs and options produce
