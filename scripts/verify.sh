@@ -5,7 +5,8 @@
 # is necessary but not sufficient; VERIFY_COMMAND proves the shipped CLI actually
 # works end to end with concrete, observable proof. Covers the exit-code
 # precedence ladder (2->3->1->4->0), all four reader profiles, redaction, and
-# atomic --out writing.
+# atomic --out writing, and surfaces panic/crash traces as failures.
+# Each probe corresponds to a row in docs/feature-map.md.
 # Notes: deliberately no `set -e`; probes intentionally drive non-zero exit codes,
 # which we capture via $? and compare. Only the build step fails hard.
 cd "$(git rev-parse --show-toplevel)" || exit 1
@@ -33,15 +34,18 @@ probe() {
   out=$("$BIN" "$@" 2>&1)
   code=$?
   ok=1
+  crashed=0
   [ "$code" = "$want" ] || ok=0
   if [ -n "$expect" ]; then printf '%s' "$out" | grep -q "$expect" || ok=0; fi
   if [ -n "$forbid" ]; then printf '%s' "$out" | grep -q "$forbid" && ok=0; fi
+  if printf '%s' "$out" | grep -Eq 'panic:|goroutine [0-9]+ \['; then ok=0; crashed=1; fi
   if [ "$ok" = 1 ]; then
     echo "verify PASS: $name (exit $code)"
   else
     echo "verify FAIL: $name (exit $code, want $want)"
     [ -n "$expect" ] && echo "  expected: $expect"
     [ -n "$forbid" ] && echo "  forbidden: $forbid"
+    [ "$crashed" = 1 ] && echo "  UNEXPECTED panic/crash trace in output"
     echo "$out"
     fail=1
   fi
@@ -71,6 +75,27 @@ if [ "$ook" = 1 ]; then
 else
   echo "verify FAIL: out write probe (exit $ocode; file exists: $([ -f "$OUTREPORT" ] && echo yes || echo no))"
   echo "$oout"
+  fail=1
+fi
+
+jout=$("$BIN" check "$WORK/bad.env" --format json 2>&1)
+jcode=$?
+jok=1
+[ "$jcode" = 3 ] || jok=0
+jsp=""
+for c in python python3; do
+  if command -v "$c" >/dev/null 2>&1 && "$c" -c "pass" >/dev/null 2>&1; then jsp="$c"; break; fi
+done
+if [ -n "$jsp" ]; then
+  printf '%s' "$jout" | "$jsp" -c "import sys,json; json.load(sys.stdin)" 2>/dev/null || jok=0
+else
+  echo "verify note: no python interpreter found; skipping JSON parse check"
+fi
+if [ "$jok" = 1 ]; then
+  echo "verify PASS: json output is valid (exit 3, parses)"
+else
+  echo "verify FAIL: json validity (exit $jcode)"
+  echo "$jout"
   fail=1
 fi
 

@@ -7,7 +7,8 @@
   is necessary but not sufficient; VERIFY_COMMAND proves the shipped CLI actually
   works end to end with concrete, observable proof. Covers the exit-code
   precedence ladder (2->3->1->4->0), all four reader profiles, redaction, and
-  atomic --out writing.
+  atomic --out writing, and surfaces panic/crash traces as failures.
+  Each probe corresponds to a row in docs/feature-map.md.
 #>
 Set-Location (Split-Path -Parent $PSScriptRoot)
 
@@ -29,12 +30,15 @@ function Prove([string]$name, [int]$want, [string]$expect, [string]$forbid, [str
     $ok = ($code -eq $want)
     if ($expect -and ($out -notlike "*$expect*")) { $ok = $false }
     if ($forbid  -and ($out -like    "*$forbid*"))  { $ok = $false }
+    $crashed = $out -match 'panic:|goroutine \d+ \['
+    if ($crashed) { $ok = $false }
     if ($ok) {
         Pass "$name (exit $code)"
     } else {
         Fail "$name (exit $code, want $want)"
-        if ($expect) { Write-Host "  expected: $expect" }
+        if ($expect)  { Write-Host "  expected: $expect" }
         if ($forbid)  { Write-Host "  forbidden: $forbid" }
+        if ($crashed) { Write-Host "  UNEXPECTED panic/crash trace in output" }
         Write-Host $out
     }
 }
@@ -48,16 +52,16 @@ try {
     $sec     = Join-Path $work "sec.env";       [System.IO.File]::WriteAllText($sec,     'SECRET=${VAR:-s3cr3t-TOK}' + "`n")
     $secbase = Join-Path $work "secbase.json";  [System.IO.File]::WriteAllText($secbase, '{"VAR":"baseval"}')
 
-    Prove "version prints its version"        0 "envdrift version"  "" @("version")
-    Prove "profiles lists all four"           0 "python-dotenv"     "" @("profiles")
-    Prove "clean comparison exits 0"          0 ""                  "" @("check", $clean, "--profiles", "docker-cli,compose")
-    Prove "value drift exits 1"               1 "ENV_VALUE_DRIFT"   "" @("check", $drift, "--base-env", $base, "--profiles", "docker-cli,compose")
+    Prove "version prints its version"        0 "envdrift version" "" @("version")
+    Prove "profiles lists all four"           0 "python-dotenv"    "" @("profiles")
+    Prove "clean comparison exits 0"          0 ""                 "" @("check", $clean, "--profiles", "docker-cli,compose")
+    Prove "value drift exits 1"               1 "ENV_VALUE_DRIFT"  "" @("check", $drift, "--base-env", $base, "--profiles", "docker-cli,compose")
     Prove "incomplete analysis exits 3"       3 "ENV_ANALYSIS_INCOMPLETE" "" @("check", $bad, "--format", "json")
-    Prove "config error exits 2"              2 ""                  "" @("check", $clean, "--profiles", "docker-cli", "--max-bytes", "0")
-    Prove "universal rejection exits 4"        4 ""                  "" @("check", $rej, "--profiles", "docker-cli,compose")
-    Prove "all four profiles compare clean"   0 ""                  "" @("check", $clean, "--profiles", "docker-cli,compose,node-dotenv,python-dotenv")
-    Prove "redaction hides secret by default"  1 "string(len="       "s3cr3t-TOK" @("check", $sec, "--base-env", $secbase, "--profiles", "docker-cli,compose")
-    Prove "show-values reveals secret"        1 "s3cr3t-TOK"        "" @("check", $sec, "--base-env", $secbase, "--profiles", "docker-cli,compose", "--show-values")
+    Prove "config error exits 2"              2 ""                 "" @("check", $clean, "--profiles", "docker-cli", "--max-bytes", "0")
+    Prove "universal rejection exits 4"        4 ""                 "" @("check", $rej, "--profiles", "docker-cli,compose")
+    Prove "all four profiles compare clean"   0 ""                 "" @("check", $clean, "--profiles", "docker-cli,compose,node-dotenv,python-dotenv")
+    Prove "redaction hides secret by default"  1 "string(len="      "s3cr3t-TOK" @("check", $sec, "--base-env", $secbase, "--profiles", "docker-cli,compose")
+    Prove "show-values reveals secret"        1 "s3cr3t-TOK"       "" @("check", $sec, "--base-env", $secbase, "--profiles", "docker-cli,compose", "--show-values")
 
     $outReport = Join-Path $work "report.json"
     $oout = & $bin check $clean --out $outReport --format json 2>&1 | Out-String
@@ -68,6 +72,13 @@ try {
         Fail "out write probe (exit $ocode; file exists: $(Test-Path $outReport); stdout empty: $($oout.Trim().Length -eq 0))"
         Write-Host $oout
     }
+
+    $json = & $bin check $bad --format json 2>&1 | Out-String
+    $jcode = $LASTEXITCODE
+    $jparsed = $true
+    try { $null = ConvertFrom-Json $json } catch { $jparsed = $false }
+    if (($jcode -eq 3) -and $jparsed) { Pass "json output is valid (exit 3, parses)" }
+    else { Fail "json validity (exit $jcode, parses=$jparsed)"; Write-Host $json }
 } finally {
     Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
 }
