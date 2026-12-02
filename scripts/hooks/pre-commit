@@ -1,0 +1,25 @@
+#!/bin/sh
+# EnvDrift pre-commit gate: run the static verification checks before allowing a commit.
+# One-time setup (local): git config core.hooksPath scripts/hooks
+# Mirrors scripts/check.ps1 and the Makefile `check` target; self-contained on purpose.
+set -e
+cd "$(git rev-parse --show-toplevel)"
+
+echo "pre-commit: gofmt (format)"
+dirty="$(gofmt -l .)"
+if [ -n "$dirty" ]; then
+  echo "pre-commit: gofmt lists unformatted files; run 'gofmt -w .':"
+  echo "$dirty"
+  exit 1
+fi
+
+echo "pre-commit: go vet (static analysis)"
+go vet ./...
+
+echo "pre-commit: go build (compile)"
+go build ./...
+
+echo "pre-commit: go test (unit + architecture boundary guard)"
+go test ./...
+
+echo "pre-commit: checks passed"
