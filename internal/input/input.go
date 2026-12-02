@@ -45,7 +45,10 @@ func IsIncomplete(err error) bool {
 	return errors.As(err, &e) && e.Kind == KindIncomplete
 }
 
-const DefaultMaxBytes int64 = 1 << 20
+const (
+	DefaultMaxBytes int64 = 1 << 20
+	MaxBaseEnvBytes int64 = 1 << 20
+)
 
 type Source struct {
 	Data       []byte
@@ -139,9 +142,17 @@ func LoadBaseEnv(path string) (map[string]string, error) {
 	if path == "" {
 		return map[string]string{}, nil
 	}
-	data, err := os.ReadFile(path)
+	f, err := os.Open(path)
 	if err != nil {
 		return nil, ioError("read base env: %v", err)
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, MaxBaseEnvBytes+1))
+	if err != nil {
+		return nil, ioError("read base env: %v", err)
+	}
+	if int64(len(data)) > MaxBaseEnvBytes {
+		return nil, configError("base env exceeds the %d byte limit", MaxBaseEnvBytes)
 	}
 	var raw map[string]json.RawMessage
 	if err := json.Unmarshal(data, &raw); err != nil {

@@ -365,3 +365,35 @@ func TestNoArgs(t *testing.T) {
 		t.Fatalf("code = %d, stderr = %q", code, stderr)
 	}
 }
+
+func TestCheckMaxBytesRejectsNonPositive(t *testing.T) {
+	p := tempFixture(t, "A=1\n")
+	if code, _, _ := run(t, "check", p, "--profiles", "docker-cli", "--max-bytes", "0"); code != ExitError {
+		t.Fatalf("zero --max-bytes: exit = %d, want %d", code, ExitError)
+	}
+	if code, _, _ := run(t, "check", p, "--profiles", "docker-cli", "--max-bytes", "-5"); code != ExitError {
+		t.Fatalf("negative --max-bytes: exit = %d, want %d", code, ExitError)
+	}
+}
+
+func TestCheckDuplicateProfilesDeduped(t *testing.T) {
+	p := tempFixture(t, "A=1\n")
+	code, out, _ := run(t, "check", p, "--profiles", "docker-cli,compose,docker-cli", "--format", "json")
+	if code != ExitOK {
+		t.Fatalf("exit = %d, want %d; out=%s", code, ExitOK, out)
+	}
+	var parsed struct {
+		Profiles []struct {
+			ID string `json:"id"`
+		} `json:"profiles"`
+	}
+	if err := json.Unmarshal([]byte(out), &parsed); err != nil {
+		t.Fatalf("invalid JSON: %v\n%s", err, out)
+	}
+	if len(parsed.Profiles) != 2 {
+		t.Fatalf("profiles = %d, want 2 (duplicates collapsed): %s", len(parsed.Profiles), out)
+	}
+	if parsed.Profiles[0].ID != "docker-cli" || parsed.Profiles[1].ID != "compose" {
+		t.Fatalf("profile order = %q,%q, want docker-cli,compose", parsed.Profiles[0].ID, parsed.Profiles[1].ID)
+	}
+}
