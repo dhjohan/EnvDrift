@@ -66,6 +66,29 @@ schemas/             JSON schema v1 for reports
 .github/workflows/   CI (format, vet, unit tests, builds) + oracle certification
 ```
 
+## Dependency and execution boundaries
+
+Dependencies flow in one direction; lower layers never import higher ones. The
+only permitted project-internal edges are:
+
+- `cmd/envdrift` → `internal/cli` (the only package the `main` package references)
+- `internal/cli` → `internal/{adapters,compare,core,input,report}`, `profiles`, `internal/version`
+- `internal/report`, `internal/compare` → `internal/core`
+- `internal/adapters/<profile>` → `internal/core` only (each reader is feature-isolated)
+- `internal/core`, `internal/version`, `profiles` → standard library only (pure leaves)
+
+These boundaries are structural, not conventional:
+
+- Go's `internal/` visibility rule forbids importing `internal/**` from outside
+  the module, so the layering is enforced by the compiler.
+- `oracle/` is a **separate Go module**; production code cannot reference it
+  without adding it to the main module's dependency graph, so "the binary never
+  imports the oracle" holds at build time.
+- `cmd/envdrift/architecture_test.go` asserts the two invariants the compiler
+  does not already enforce: `internal/core` imports no project package, and each
+  adapter depends only on `internal/core` (feature isolation). The other
+  boundaries above are enforced directly by the Go toolchain.
+
 ## Oracles (test-only)
 
 Golden semantic outcomes are produced only by the pinned upstream
