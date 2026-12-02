@@ -34,20 +34,6 @@ type Profile interface {
 	Run(data []byte, baseEnv map[string]string) ProfileResult
 }
 
-type LocationConfidence string
-
-const (
-	LocationExact       LocationConfidence = "exact"
-	LocationApproximate LocationConfidence = "approximate"
-	LocationFile        LocationConfidence = "file"
-)
-
-type Origin struct {
-	Profile    string
-	Line       int
-	Confidence LocationConfidence
-}
-
 type ProfileKeyState struct {
 	State    ValueState
 	Accepted *bool

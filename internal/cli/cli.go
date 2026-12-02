@@ -110,17 +110,16 @@ func adapterRegistry() map[string]core.Profile {
 	}
 }
 
-func releasesFromManifest(stderr io.Writer) map[string]report.Release {
+func releasesFromManifest() (map[string]report.Release, error) {
 	m, err := profiles.Load()
 	if err != nil {
-		fmt.Fprintf(stderr, "envdrift: %v\n", err)
-		return map[string]report.Release{}
+		return nil, err
 	}
 	out := make(map[string]report.Release, len(m.Profiles))
 	for _, p := range m.Profiles {
 		out[p.ID] = report.Release{Release: p.Upstream.Release, Commit: p.Upstream.Commit}
 	}
-	return out
+	return out, nil
 }
 
 func runCheck(args []string, stdout, stderr io.Writer) int {
@@ -165,6 +164,10 @@ func runCheck(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "envdrift: --fail-on must be drift or never\n")
 		return ExitError
 	}
+	if *maxBytes <= 0 {
+		fmt.Fprintln(stderr, "envdrift: --max-bytes must be positive")
+		return ExitError
+	}
 	for _, entry := range ignore {
 		rule, key, found := strings.Cut(entry, ":")
 		if !found || key == "" || !knownRule(rule) {
@@ -175,12 +178,18 @@ func runCheck(args []string, stdout, stderr io.Writer) int {
 	if *showValues {
 		fmt.Fprintln(stderr, "envdrift: warning: --show-values is enabled; the report may contain secrets")
 	}
+	seen := map[string]struct{}{}
 	profileIDs := []string{}
 	for _, id := range strings.Split(*profilesFlag, ",") {
 		id = strings.TrimSpace(id)
-		if id != "" {
-			profileIDs = append(profileIDs, id)
+		if id == "" {
+			continue
 		}
+		if _, ok := seen[id]; ok {
+			continue
+		}
+		seen[id] = struct{}{}
+		profileIDs = append(profileIDs, id)
 	}
 	if len(profileIDs) == 0 {
 		fmt.Fprintln(stderr, "envdrift: at least one profile is required")
@@ -188,7 +197,7 @@ func runCheck(args []string, stdout, stderr io.Writer) int {
 	}
 	registry := adapterRegistry()
 	for _, id := range profileIDs {
-		if id != "docker-cli" && id != "compose" && id != "node-dotenv" && id != "python-dotenv" {
+		if _, ok := registry[id]; !ok {
 			fmt.Fprintf(stderr, "envdrift: unknown profile %q\n", id)
 			return ExitError
 		}
@@ -213,15 +222,6 @@ func runCheck(args []string, stdout, stderr io.Writer) int {
 	}
 
 	results := []core.ProfileResult{}
-	if !incomplete {
-		for _, id := range profileIDs {
-			if _, ok := registry[id]; !ok {
-				incomplete = true
-				incompleteDiag = fmt.Sprintf("profile %s is not implemented yet", id)
-				break
-			}
-		}
-	}
 	if incomplete {
 		for _, id := range profileIDs {
 			results = append(results, core.ProfileResult{
@@ -252,6 +252,12 @@ func runCheck(args []string, stdout, stderr io.Writer) int {
 	}
 	code := compare.ExitCode(results, findings, incomplete, *failOn == "never")
 
+	releases, err := releasesFromManifest()
+	if err != nil {
+		fmt.Fprintf(stderr, "envdrift: %v\n", err)
+		return ExitError
+	}
+
 	r := report.Report{
 		ToolVersion: version.Version,
 		Input: report.Input{
@@ -273,18 +279,16 @@ func runCheck(args []string, stdout, stderr io.Writer) int {
 		},
 		Results:  results,
 		Findings: findings,
-		Releases: releasesFromManifest(stderr),
+		Releases: releases,
 		ExitCode: code,
 	}
 
 	var w io.Writer = stdout
 	if *out != "" {
-		f, err := writeReportFile(*out, *format, *pretty, r)
-		if err != nil {
+		if err := writeReportFile(*out, *format, *pretty, r); err != nil {
 			fmt.Fprintf(stderr, "envdrift: %v\n", err)
 			return ExitError
 		}
-		_ = f
 		return code
 	}
 	switch *format {
@@ -302,11 +306,11 @@ func runCheck(args []string, stdout, stderr io.Writer) int {
 	return code
 }
 
-func writeReportFile(path, format string, pretty bool, r report.Report) (string, error) {
+func writeReportFile(path, format string, pretty bool, r report.Report) error {
 	dir := filepath.Dir(path)
 	tmp, err := os.CreateTemp(dir, ".envdrift-report-*")
 	if err != nil {
-		return "", err
+		return err
 	}
 	tmpPath := tmp.Name()
 	defer os.Remove(tmpPath)
@@ -320,16 +324,16 @@ func writeReportFile(path, format string, pretty bool, r report.Report) (string,
 	}
 	if err != nil {
 		tmp.Close()
-		return "", err
+		return err
 	}
 	if err := tmp.Close(); err != nil {
-		return "", err
+		return err
 	}
 	if err := os.Chmod(tmpPath, 0o600); err != nil {
-		return "", err
+		return err
 	}
 	if err := os.Rename(tmpPath, path); err != nil {
-		return "", err
+		return err
 	}
-	return path, nil
+	return nil
 }

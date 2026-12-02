@@ -133,3 +133,13 @@ func TestLoadBaseEnvRejections(t *testing.T) {
 		}
 	}
 }
+
+func TestLoadBaseEnvRejectsOversize(t *testing.T) {
+	big := `{"A":"` + strings.Repeat("x", int(MaxBaseEnvBytes)+16) + `"}`
+	p := writeTemp(t, "big.json", []byte(big))
+	if _, err := LoadBaseEnv(p); err == nil {
+		t.Fatalf("expected oversize base env to be rejected")
+	} else if IsIncomplete(err) {
+		t.Fatalf("oversize base env must be a config error, not incomplete: %v", err)
+	}
+}
