@@ -3,7 +3,7 @@ package nodedotenv
 import (
 	"strings"
 
-	"github.com/envdrift/envdrift/internal/core"
+	"github.com/dhjohan/EnvDrift/internal/core"
 )
 
 type Adapter struct{}

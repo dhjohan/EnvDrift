@@ -8,16 +8,16 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/envdrift/envdrift/internal/adapters/compose"
-	"github.com/envdrift/envdrift/internal/adapters/dockercli"
-	"github.com/envdrift/envdrift/internal/adapters/nodedotenv"
-	"github.com/envdrift/envdrift/internal/adapters/pythondotenv"
-	"github.com/envdrift/envdrift/internal/compare"
-	"github.com/envdrift/envdrift/internal/core"
-	"github.com/envdrift/envdrift/internal/input"
-	"github.com/envdrift/envdrift/internal/report"
-	"github.com/envdrift/envdrift/internal/version"
-	"github.com/envdrift/envdrift/profiles"
+	"github.com/dhjohan/EnvDrift/internal/adapters/compose"
+	"github.com/dhjohan/EnvDrift/internal/adapters/dockercli"
+	"github.com/dhjohan/EnvDrift/internal/adapters/nodedotenv"
+	"github.com/dhjohan/EnvDrift/internal/adapters/pythondotenv"
+	"github.com/dhjohan/EnvDrift/internal/compare"
+	"github.com/dhjohan/EnvDrift/internal/core"
+	"github.com/dhjohan/EnvDrift/internal/input"
+	"github.com/dhjohan/EnvDrift/internal/report"
+	"github.com/dhjohan/EnvDrift/internal/version"
+	"github.com/dhjohan/EnvDrift/profiles"
 )
 
 const (

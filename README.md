@@ -19,12 +19,12 @@ EnvDrift is a library-level dotenv compatibility tool. It loads a single `.env` 
 Requires **Go 1.26+**. EnvDrift has no third-party runtime dependencies beyond the upstream parsers pinned in `go.mod`.
 
 ```sh
-# From a clone of the repo — build a local binary:
+# Install the CLI with the Go toolchain:
+go install github.com/dhjohan/EnvDrift/cmd/envdrift@latest
+
+# Or build from a clone of the repo:
 go build -o bin/envdrift ./cmd/envdrift
 ./bin/envdrift version
-
-# Or install into your GOBIN:
-go install ./cmd/envdrift
 ```
 
 Prebuilt release binaries are not published yet; build from source (a release workflow is planned).

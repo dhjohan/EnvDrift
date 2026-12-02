@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/envdrift/envdrift/internal/core"
+	"github.com/dhjohan/EnvDrift/internal/core"
 	"github.com/santhosh-tekuri/jsonschema/v6"
 )
 

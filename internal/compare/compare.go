@@ -3,7 +3,7 @@ package compare
 import (
 	"sort"
 
-	"github.com/envdrift/envdrift/internal/core"
+	"github.com/dhjohan/EnvDrift/internal/core"
 )
 
 type Options struct {

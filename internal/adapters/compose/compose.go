@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	composedotenv "github.com/compose-spec/compose-go/v2/dotenv"
-	"github.com/envdrift/envdrift/internal/core"
+	"github.com/dhjohan/EnvDrift/internal/core"
 	"github.com/sirupsen/logrus"
 )
 

@@ -7,7 +7,7 @@ import (
 
 	"github.com/docker/cli/pkg/kvfile"
 
-	"github.com/envdrift/envdrift/internal/core"
+	"github.com/dhjohan/EnvDrift/internal/core"
 )
 
 const profileID = "docker-cli"

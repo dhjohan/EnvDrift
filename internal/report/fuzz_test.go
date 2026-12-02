@@ -5,7 +5,7 @@ import (
 	"testing"
 	"unicode"
 
-	"github.com/envdrift/envdrift/internal/core"
+	"github.com/dhjohan/EnvDrift/internal/core"
 )
 
 func canaryCheckable(content string) bool {

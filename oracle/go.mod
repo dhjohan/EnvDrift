@@ -1,4 +1,4 @@
-module github.com/envdrift/envdrift/oracle
+module github.com/dhjohan/EnvDrift/oracle
 
 go 1.26.11
 

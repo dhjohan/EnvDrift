@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/envdrift/envdrift/internal/core"
+	"github.com/dhjohan/EnvDrift/internal/core"
 )
 
 func sampleReport(showValues bool) Report {

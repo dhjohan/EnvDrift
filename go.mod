@@ -1,4 +1,4 @@
-module github.com/envdrift/envdrift
+module github.com/dhjohan/EnvDrift
 
 go 1.26.11
 

@@ -5,11 +5,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/envdrift/envdrift/internal/adapters/compose"
-	"github.com/envdrift/envdrift/internal/adapters/dockercli"
-	"github.com/envdrift/envdrift/internal/adapters/nodedotenv"
-	"github.com/envdrift/envdrift/internal/adapters/pythondotenv"
-	"github.com/envdrift/envdrift/internal/core"
+	"github.com/dhjohan/EnvDrift/internal/adapters/compose"
+	"github.com/dhjohan/EnvDrift/internal/adapters/dockercli"
+	"github.com/dhjohan/EnvDrift/internal/adapters/nodedotenv"
+	"github.com/dhjohan/EnvDrift/internal/adapters/pythondotenv"
+	"github.com/dhjohan/EnvDrift/internal/core"
 )
 
 func benchmarkInput(targetBytes int) []byte {
