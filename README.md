@@ -63,8 +63,11 @@ go test ./...
 go build -o bin/envdrift ./cmd/envdrift
 ```
 
-Run the unified verification gate (format + vet + compile + tests, fail-fast):
+Run the unified static verification gate (format + vet + compile + tests, fail-fast):
 `make check` (Unix) or `scripts/check.ps1` (Windows PowerShell).
+
+Run the end-to-end verification (builds the binary and exercises it):
+`make verify` (Unix) or `scripts/verify.ps1` (Windows PowerShell).
 
 The full README with installation options and usage examples is a Phase 7 deliverable.
 

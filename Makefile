@@ -1,6 +1,6 @@
 GO ?= go
 
-.PHONY: all fmt vet test build check check-race oracle oracle-check clean
+.PHONY: all fmt vet test build check check-race verify oracle oracle-check clean
 
 all: fmt vet test build
 
@@ -24,6 +24,9 @@ check:
 
 check-race:
 	$(GO) test -race ./...
+
+verify:
+	./scripts/verify.sh
 
 oracle:
 	python oracle/run_all.py --setup --write
