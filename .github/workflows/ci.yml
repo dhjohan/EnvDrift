@@ -59,3 +59,20 @@ jobs:
         run: go build ./...
       - name: build binary
         run: go build -o bin/envdrift ./cmd/envdrift
+
+  verify:
+    name: verify (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: end-to-end verify (informational; not a required check)
+        shell: bash
+        run: ./scripts/verify.sh
