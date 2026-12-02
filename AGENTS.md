@@ -32,8 +32,9 @@ profile pins `docs/profiles.md`, secret safety `docs/security.md`, report schema
   + the architecture boundary, timing-hack, and comment-discipline rules), fail-fast.
 - `VERIFY_COMMAND`: `make verify` (Unix) or `scripts/verify.ps1` (Windows) — builds
   the real binary and runs it on representative inputs, asserting exit codes and
-  output (end-to-end proof the shipped CLI works). `make check-race` runs the race
-  detector where a C toolchain (cgo) is available.
+  output (end-to-end proof the shipped CLI works). It also runs as an
+  **informational** CI job on every PR (reports, does not gate merges). `make
+  check-race` runs the race detector where a C toolchain (cgo) is available.
 - Oracles (test-only): `python oracle/run_all.py --setup --write` to (re)generate
   goldens; `--check` verifies reproducibility. Never regenerate expectations from
   EnvDrift itself.
@@ -57,7 +58,8 @@ profile pins `docs/profiles.md`, secret safety `docs/security.md`, report schema
   `VERIFY_COMMAND` and attach concrete proof (exit codes, sanitized output, or
   gate/verify output) to the PR.
 - Merging to `main` requires green CI; branch protection requires the `fmt + vet`,
-  `test`, and `build` checks on all three OSes.
+  `test`, and `build` checks on all three OSes. The `verify` job is informational
+  (non-required) until it proves stable, then can be promoted to a required check.
 
 ## Project essentials (authoritative in `docs/`)
 
