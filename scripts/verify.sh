@@ -3,7 +3,9 @@
 # Builds the real envdrift binary and runs it against representative inputs,
 # asserting exit codes and output. CHECK_COMMAND (make check / scripts/check.ps1)
 # is necessary but not sufficient; VERIFY_COMMAND proves the shipped CLI actually
-# works end to end with concrete, observable proof.
+# works end to end with concrete, observable proof. Covers the exit-code
+# precedence ladder (2->3->1->4->0), all four reader profiles, redaction, and
+# atomic --out writing.
 # Notes: deliberately no `set -e`; probes intentionally drive non-zero exit codes,
 # which we capture via $? and compare. Only the build step fails hard.
 cd "$(git rev-parse --show-toplevel)" || exit 1
@@ -21,31 +23,56 @@ printf 'A=1\n' > "$WORK/clean.env"
 printf 'A=${VAR:-default}\n' > "$WORK/drift.env"
 printf '{"VAR":"base-var"}' > "$WORK/base.json"
 printf 'A=\377\n' > "$WORK/bad.env"
+printf 'A B=1\n' > "$WORK/rej.env"
+printf 'SECRET=${VAR:-s3cr3t-TOK}\n' > "$WORK/sec.env"
+printf '{"VAR":"baseval"}' > "$WORK/secbase.json"
 
 fail=0
 probe() {
-  name="$1"; want="$2"; expect="$3"; shift 3
+  name="$1"; want="$2"; expect="$3"; forbid="$4"; shift 4
   out=$("$BIN" "$@" 2>&1)
   code=$?
   ok=1
   [ "$code" = "$want" ] || ok=0
   if [ -n "$expect" ]; then printf '%s' "$out" | grep -q "$expect" || ok=0; fi
+  if [ -n "$forbid" ]; then printf '%s' "$out" | grep -q "$forbid" && ok=0; fi
   if [ "$ok" = 1 ]; then
     echo "verify PASS: $name (exit $code)"
   else
     echo "verify FAIL: $name (exit $code, want $want)"
-    if [ -n "$expect" ]; then echo "expected substring: $expect"; fi
+    [ -n "$expect" ] && echo "  expected: $expect"
+    [ -n "$forbid" ] && echo "  forbidden: $forbid"
     echo "$out"
     fail=1
   fi
 }
 
-probe "version prints its version" 0 "envdrift version" version
-probe "profiles lists all four" 0 "python-dotenv" profiles
-probe "clean comparison exits 0" 0 "" check "$WORK/clean.env" --profiles docker-cli,compose
-probe "value drift exits 1" 1 "ENV_VALUE_DRIFT" check "$WORK/drift.env" --base-env "$WORK/base.json" --profiles docker-cli,compose
-probe "incomplete analysis exits 3" 3 "ENV_ANALYSIS_INCOMPLETE" check "$WORK/bad.env" --format json
-probe "config error exits 2" 2 "" check "$WORK/clean.env" --profiles docker-cli --max-bytes 0
+probe "version prints its version"       0 "envdrift version" "" version
+probe "profiles lists all four"          0 "python-dotenv"    "" profiles
+probe "clean comparison exits 0"         0 "" "" check "$WORK/clean.env" --profiles docker-cli,compose
+probe "value drift exits 1"              1 "ENV_VALUE_DRIFT"  "" check "$WORK/drift.env" --base-env "$WORK/base.json" --profiles docker-cli,compose
+probe "incomplete analysis exits 3"      3 "ENV_ANALYSIS_INCOMPLETE" "" check "$WORK/bad.env" --format json
+probe "config error exits 2"             2 "" "" check "$WORK/clean.env" --profiles docker-cli --max-bytes 0
+probe "universal rejection exits 4"      4 "" "" check "$WORK/rej.env" --profiles docker-cli,compose
+probe "all four profiles compare clean"  0 "" "" check "$WORK/clean.env" --profiles docker-cli,compose,node-dotenv,python-dotenv
+probe "redaction hides secret by default" 1 "string(len=" "s3cr3t-TOK" check "$WORK/sec.env" --base-env "$WORK/secbase.json" --profiles docker-cli,compose
+probe "show-values reveals secret"       1 "s3cr3t-TOK" "" check "$WORK/sec.env" --base-env "$WORK/secbase.json" --profiles docker-cli,compose --show-values
+
+OUTREPORT="$WORK/report.json"
+oout=$("$BIN" check "$WORK/clean.env" --out "$OUTREPORT" --format json 2>&1)
+ocode=$?
+ook=1
+[ "$ocode" = 0 ] || ook=0
+[ -z "$oout" ] || ook=0
+[ -f "$OUTREPORT" ] || ook=0
+grep -q schemaVersion "$OUTREPORT" 2>/dev/null || ook=0
+if [ "$ook" = 1 ]; then
+  echo "verify PASS: out writes report file and keeps stdout empty (exit 0)"
+else
+  echo "verify FAIL: out write probe (exit $ocode; file exists: $([ -f "$OUTREPORT" ] && echo yes || echo no))"
+  echo "$oout"
+  fail=1
+fi
 
 if [ "$fail" != 0 ]; then
   exit 1
