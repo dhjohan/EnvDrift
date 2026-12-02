@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -63,25 +64,52 @@ func directProjectImports(t *testing.T, pkgDir string) []string {
 	return imports
 }
 
-func TestCoreIsDependencyFree(t *testing.T) {
-	root := moduleRoot(t)
-	got := directProjectImports(t, filepath.Join(root, "internal", "core"))
-	if len(got) != 0 {
-		t.Fatalf("internal/core must not import any project package; got %v", got)
-	}
+type layerEdge struct {
+	pkg     string
+	allowed []string
+	mustUse string
 }
 
-func TestEachAdapterDependsOnlyOnCore(t *testing.T) {
+var layerEdges = []layerEdge{
+	{pkg: "cmd/envdrift", allowed: []string{"internal/cli"}},
+	{pkg: "internal/cli", allowed: []string{
+		"internal/adapters/compose", "internal/adapters/dockercli",
+		"internal/adapters/nodedotenv", "internal/adapters/pythondotenv",
+		"internal/compare", "internal/core", "internal/input",
+		"internal/report", "internal/version", "profiles",
+	}},
+	{pkg: "internal/report", allowed: []string{"internal/core"}},
+	{pkg: "internal/compare", allowed: []string{"internal/core"}},
+	{pkg: "internal/adapters/dockercli", allowed: []string{"internal/core"}, mustUse: "internal/core"},
+	{pkg: "internal/adapters/compose", allowed: []string{"internal/core"}, mustUse: "internal/core"},
+	{pkg: "internal/adapters/nodedotenv", allowed: []string{"internal/core"}, mustUse: "internal/core"},
+	{pkg: "internal/adapters/pythondotenv", allowed: []string{"internal/core"}, mustUse: "internal/core"},
+	{pkg: "internal/core"},
+	{pkg: "internal/input"},
+	{pkg: "internal/version"},
+	{pkg: "profiles"},
+}
+
+func TestLayerBoundaries(t *testing.T) {
 	root := moduleRoot(t)
-	for _, name := range []string{"dockercli", "compose", "nodedotenv", "pythondotenv"} {
-		got := directProjectImports(t, filepath.Join(root, "internal", "adapters", name))
+	for _, edge := range layerEdges {
+		got := directProjectImports(t, filepath.Join(root, filepath.FromSlash(edge.pkg)))
+		imports := make([]string, 0, len(got))
 		for _, imp := range got {
-			if imp != modulePrefix+"/internal/core" {
-				t.Errorf("adapter %s must depend only on internal/core; also imports %s", name, imp)
-			}
+			imports = append(imports, strings.TrimPrefix(imp, modulePrefix+"/"))
 		}
-		if len(got) == 0 {
-			t.Errorf("adapter %s must import internal/core", name)
+		for _, imp := range imports {
+			if slices.Contains(edge.allowed, imp) {
+				continue
+			}
+			if len(edge.allowed) == 0 {
+				t.Errorf("%s must stay dependency-free but imports %s; keep shared contracts in internal/core and pure leaves on the standard library (see docs/architecture.md).", edge.pkg, imp)
+				continue
+			}
+			t.Errorf("%s must import only %v but also imports %s; dependencies flow downward, so move shared contracts into internal/core rather than importing a sibling layer (see docs/architecture.md).", edge.pkg, edge.allowed, imp)
+		}
+		if edge.mustUse != "" && !slices.Contains(imports, edge.mustUse) {
+			t.Errorf("%s must import %s to stay wired to the shared contracts; it currently imports %v (see docs/architecture.md).", edge.pkg, edge.mustUse, imports)
 		}
 	}
 }
