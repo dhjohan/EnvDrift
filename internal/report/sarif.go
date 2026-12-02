@@ -6,7 +6,7 @@ import (
 	"io"
 	"sort"
 
-	"github.com/envdrift/envdrift/internal/core"
+	"github.com/dhjohan/EnvDrift/internal/core"
 )
 
 type sarifLog struct {

@@ -3,7 +3,7 @@ package main
 import (
 	"os"
 
-	"github.com/envdrift/envdrift/internal/cli"
+	"github.com/dhjohan/EnvDrift/internal/cli"
 )
 
 func main() {

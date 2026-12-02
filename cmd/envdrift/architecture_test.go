@@ -14,7 +14,7 @@ import (
 	"testing"
 )
 
-const modulePrefix = "github.com/envdrift/envdrift"
+const modulePrefix = "github.com/dhjohan/EnvDrift"
 
 func moduleRoot(t *testing.T) string {
 	t.Helper()
