@@ -1,10 +1,13 @@
 package main
 
 import (
+	"go/ast"
 	"go/parser"
 	"go/token"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"testing"
@@ -81,4 +84,113 @@ func TestEachAdapterDependsOnlyOnCore(t *testing.T) {
 			t.Errorf("adapter %s must import internal/core", name)
 		}
 	}
+}
+
+func walkProductionGoFiles(t *testing.T, root string, fn func(string, []byte)) {
+	t.Helper()
+	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			switch d.Name() {
+			case "oracle", ".git", "vendor", "node_modules", ".venv", "__pycache__":
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if !strings.HasSuffix(d.Name(), ".go") || strings.HasSuffix(d.Name(), "_test.go") {
+			return nil
+		}
+		src, readErr := os.ReadFile(path)
+		if readErr != nil {
+			return readErr
+		}
+		fn(path, src)
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("walk %s: %v", root, err)
+	}
+}
+
+var bannedTimingIdents = map[string]bool{
+	"Sleep":     true,
+	"After":     true,
+	"Tick":      true,
+	"NewTimer":  true,
+	"NewTicker": true,
+	"NewClock":  true,
+}
+
+func TestNoTimingSynchronizationHacks(t *testing.T) {
+	root := moduleRoot(t)
+	walkProductionGoFiles(t, root, func(path string, src []byte) {
+		fset := token.NewFileSet()
+		f, err := parser.ParseFile(fset, path, src, 0)
+		if err != nil {
+			t.Fatalf("parse %s: %v", path, err)
+		}
+		ast.Inspect(f, func(n ast.Node) bool {
+			sel, ok := n.(*ast.SelectorExpr)
+			if !ok {
+				return true
+			}
+			id, ok := sel.X.(*ast.Ident)
+			if ok && id.Name == "time" && bannedTimingIdents[sel.Sel.Name] {
+				t.Errorf("%s: uses time.%s; do not synchronize with sleeps or timers. Remove the delay and make the flow deterministic and state-driven; EnvDrift is single-threaded and hermetic (see ADR-0003).", fset.Position(sel.Pos()), sel.Sel.Name)
+			}
+			return true
+		})
+	})
+}
+
+var todoMarker = regexp.MustCompile(`(?i)\b(TODO|FIXME|HACK|XXX)\b`)
+
+func isDirectiveComment(text string) bool {
+	t := strings.TrimSpace(text)
+	switch {
+	case strings.HasPrefix(t, "//go:"):
+		return true
+	case strings.HasPrefix(t, "// +build"):
+		return true
+	case strings.HasPrefix(t, "//line "):
+		return true
+	case strings.HasPrefix(t, "//export "):
+		return true
+	default:
+		return false
+	}
+}
+
+func TestNoNonDirectiveComments(t *testing.T) {
+	root := moduleRoot(t)
+	walkProductionGoFiles(t, root, func(path string, src []byte) {
+		fset := token.NewFileSet()
+		f, err := parser.ParseFile(fset, path, src, parser.ParseComments)
+		if err != nil {
+			t.Fatalf("parse %s: %v", path, err)
+		}
+		for _, group := range f.Comments {
+			for _, c := range group.List {
+				text := strings.TrimSpace(c.Text)
+				if isDirectiveComment(text) {
+					continue
+				}
+				pos := fset.Position(c.Pos())
+				if todoMarker.MatchString(text) {
+					t.Errorf("%s: TODO/FIXME/HACK marker %q; resolve it now or convert it into an issue/roadmap entry, and do not leave excuse TODOs in source (see AGENTS.md).", pos, truncateComment(text))
+					continue
+				}
+				t.Errorf("%s: non-directive comment %q; keep source comment-free and move rationale to docs/ (see AGENTS.md no-comments rule).", pos, truncateComment(text))
+			}
+		}
+	})
+}
+
+func truncateComment(s string) string {
+	if len(s) > 80 {
+		return s[:77] + "..."
+	}
+	return s
 }
