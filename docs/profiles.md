@@ -91,6 +91,11 @@ reader version.
   to empty. Certified on the 50-case corpus plus a 200-case fixed-seed
   differential corpus (`fixtures/differential/python-seeded.jsonl`, generated
   by the real Python oracle via `python oracle/gen_python_differential.py`).
+- `compose` calls the upstream `compose-go` parser directly and sets
+  `logrus.SetOutput(io.Discard)` to suppress the library's global info logging,
+  keeping CLI output deterministic. This mutates third-party global logger state
+  — acceptable for a single-purpose binary, but it must be revisited if the
+  adapter is ever embedded in a larger program.
 
 ## Oracle rule
 

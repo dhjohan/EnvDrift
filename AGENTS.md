@@ -55,6 +55,7 @@ Unix conveniences: `make fmt`, `make vet`, `make test`, `make build`. On Windows
 - Golden semantic outcomes come **only** from the pinned upstream implementations running in isolated oracle runners — never regenerate expectations from EnvDrift itself, never hand-adjust them, never keep permanent xfails.
 - Committed fixtures contain synthetic values only. Never commit real dotenv files or secrets.
 - Every fixture must be classifiable as accepted / rejected / incomplete.
+- Files under `internal/**/testdata/fuzz/**` are intentional Go fuzz crash-reproducer corpus (regression seeds); do not delete them as "cleanup".
 - CI must pass on Linux, macOS, and Windows.
 - Oracle workflow: `python oracle/run_all.py --setup --write` to (re)generate `oracle/outcomes/golden.jsonl`; `--check` must pass (deterministic and identical to the committed golden). Goldens are committed and reviewed like code; `oracle.yml` runs this on PRs touching `oracle/**`/`fixtures/**`, weekly, and on all three desktop OSes.
 

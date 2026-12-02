@@ -79,6 +79,8 @@ These IDs are part of the machine-output compatibility contract:
 - `""` means set but empty.
 - No `null` values, no host inheritance, no interpolation inside the JSON file.
 - Reject empty keys, keys containing `=` or NUL, and values containing NUL.
+- The base-env file is limited to **1 MiB**; larger files are rejected as a
+  config error (exit `2`).
 - Reader-produced values may contain control characters; they are preserved
   structurally and never printed raw.
 
