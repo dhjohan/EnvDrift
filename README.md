@@ -27,7 +27,7 @@ go build -o bin/envdrift ./cmd/envdrift
 ./bin/envdrift version
 ```
 
-Prebuilt release binaries are not published yet; build from source (a release workflow is planned).
+Prebuilt binaries for Linux, macOS, and Windows are attached to each [release](https://github.com/dhjohan/EnvDrift/releases), alongside `SHA256SUMS`.
 
 ## Usage
 
