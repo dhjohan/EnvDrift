@@ -84,10 +84,14 @@ These boundaries are structural, not conventional:
 - `oracle/` is a **separate Go module**; production code cannot reference it
   without adding it to the main module's dependency graph, so "the binary never
   imports the oracle" holds at build time.
-- `cmd/envdrift/architecture_test.go` asserts the two invariants the compiler
-  does not already enforce: `internal/core` imports no project package, and each
-  adapter depends only on `internal/core` (feature isolation). The other
-  boundaries above are enforced directly by the Go toolchain.
+- `cmd/envdrift/architecture_test.go` enforces the permitted-edge table above as
+  a per-package import whitelist over production files: `cmd/envdrift` imports
+  only `internal/cli`; `internal/cli` imports only the listed domain packages,
+  adapters, `profiles`, and `internal/version`; `internal/report` and
+  `internal/compare` import only `internal/core`; each adapter imports only
+  `internal/core` and must stay wired to it; `internal/core`, `internal/input`,
+  `internal/version`, and `profiles` import no project package. Any
+  project-internal import outside that table fails `make check`.
 
 ## Oracles (test-only)
 
