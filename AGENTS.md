@@ -35,6 +35,10 @@ go vet ./...
 go build -o bin/envdrift ./cmd/envdrift
 ```
 
+Single unified verification gate (format + vet + compile + tests, fail-fast):
+`make check` (Unix) or `scripts/check.ps1` (Windows PowerShell). `make check-race`
+runs the race detector where a C toolchain (cgo) is available.
+
 Unix conveniences: `make fmt`, `make vet`, `make test`, `make build`. On Windows PowerShell use `;` as the command separator (not `&&`) and `Select-String` instead of `grep`.
 
 ## Code conventions
