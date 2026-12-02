@@ -145,6 +145,42 @@ func TestNoTimingSynchronizationHacks(t *testing.T) {
 	})
 }
 
+var bannedFootgunImports = map[string]string{
+	"database/sql": "do not call raw database/sql; EnvDrift has no database layer (see ADR-0003).",
+	"net":          "do not import net; EnvDrift is hermetic and performs no network I/O (see ADR-0003).",
+	"net/http":     "do not import net/http; EnvDrift is hermetic and performs no network I/O (see ADR-0003).",
+	"os/exec":      "do not shell out via os/exec; EnvDrift is hermetic and never executes external processes (see ADR-0003).",
+}
+
+func TestNoQuarantinedFootguns(t *testing.T) {
+	root := moduleRoot(t)
+	walkProductionGoFiles(t, root, func(path string, src []byte) {
+		fset := token.NewFileSet()
+		f, err := parser.ParseFile(fset, path, src, 0)
+		if err != nil {
+			t.Fatalf("parse %s: %v", path, err)
+		}
+		for _, imp := range f.Imports {
+			impPath := strings.Trim(imp.Path.Value, `"`)
+			if msg, bad := bannedFootgunImports[impPath]; bad {
+				t.Errorf("%s: imports %q; %s", fset.Position(imp.Pos()), impPath, msg)
+			}
+		}
+		ast.Inspect(f, func(n ast.Node) bool {
+			switch node := n.(type) {
+			case *ast.GoStmt:
+				t.Errorf("%s: spawns a raw goroutine (go f()); EnvDrift is single-threaded and hermetic (see ADR-0003).", fset.Position(node.Pos()))
+			case *ast.SelectorExpr:
+				id, ok := node.X.(*ast.Ident)
+				if ok && id.Name == "context" && (node.Sel.Name == "Background" || node.Sel.Name == "TODO") {
+					t.Errorf("%s: uses context.%s; do not mint root contexts here. EnvDrift is synchronous and hermetic (see ADR-0003).", fset.Position(node.Pos()), node.Sel.Name)
+				}
+			}
+			return true
+		})
+	})
+}
+
 var todoMarker = regexp.MustCompile(`(?i)\b(TODO|FIXME|HACK|XXX)\b`)
 
 func isDirectiveComment(text string) bool {
