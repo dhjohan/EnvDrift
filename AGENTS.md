@@ -24,6 +24,8 @@ profile pins `docs/profiles.md`, secret safety `docs/security.md`, report schema
   `report`, `compare`, and `adapters` depend only on `core`; `core` is
   dependency-free; every adapter is feature-isolated; the binary never imports
   `oracle/`. Full map and allowed edges: `docs/architecture.md`.
+- Externally reachable entry points and their observable proof criteria:
+  `docs/feature-map.md` (each maps to a `scripts/verify` probe).
 
 ## Commands
 
