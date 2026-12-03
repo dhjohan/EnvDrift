@@ -148,6 +148,7 @@ To see EnvDrift applied to realistic files, run it over the scenario corpus:
 - [docs/profiles.md](docs/profiles.md) — profile pins and limitations
 - [docs/json-schema.md](docs/json-schema.md) — report schema v1
 - [docs/security.md](docs/security.md) — hermeticity and secret safety
+- [docs/upstream-refresh.md](docs/upstream-refresh.md) — runbook for moving a certified upstream pin
 - [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) — third-party licenses shipped in a release
 - [SECURITY.md](SECURITY.md) — security policy and private vulnerability reporting
 - [oracle/README.md](oracle/README.md) — pinned upstream oracle runners and golden outcomes (test tooling only)

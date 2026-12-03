@@ -30,6 +30,12 @@ fails if the captured output contains a panic/stack trace (`panic:` or `goroutin
 | `check --fail-on never` (drift input) | exit `0` despite `ENV_VALUE_DRIFT` in report | `fail-on never exits 0 on drift` |
 | `check --only-key KEY` | findings filtered to KEY; none match → exit `0`, `0 findings` | `only-key filters findings` |
 | `check --ignore RULE:KEY` | suppressed finding shown as `(ignored)`; exit `0` | `ignore suppresses a finding` |
+| `check` real-world compose scenario | exit `1`; `ENV_PARSE_ACCEPTANCE_DRIFT`; secret not shown | `realworld compose scenario surfaces acceptance drift` |
+| `check` real-world CI interpolation scenario | exit `1`; `ENV_VALUE_DRIFT`; base values not shown | `realworld ci scenario surfaces interpolation drift` |
+| `check` real-world Node app scenario | exit `1`; `ENV_KEY_PRESENCE_DRIFT` | `realworld node scenario surfaces presence drift` |
+| `check` real-world BOM+CRLF multiline scenario | exit `1`; `ENV_VALUE_DRIFT` | `realworld multiline+unicode scenario` |
+| `check` real-world shell payloads | values treated as data; exit `0` with `--fail-on never` | `realworld payload scenario never executes` |
+| `check` real-world determinism | byte-identical JSON across runs | `realworld scenario output is byte-identical across runs` |
 
 Keep this in sync with the `scripts/verify.*` probes: a stale claim surfaces when its
 probe fails (the probes run against the real binary on every PR via the informational
