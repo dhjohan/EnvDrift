@@ -87,7 +87,17 @@ func TestAdaptersMatchPublicOSSFixtures(t *testing.T) {
 			}
 		})
 	}
-	if checked != 20 {
-		t.Fatalf("checked %d records, want 20 (5 public fixtures x 4 profiles)", checked)
+	entries, err := os.ReadDir(filepath.Join("..", "..", "fixtures", "public"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := 0
+	for _, entry := range entries {
+		if !entry.IsDir() && strings.HasSuffix(entry.Name(), ".env") {
+			files++
+		}
+	}
+	if want := 4 * files; checked != want {
+		t.Fatalf("checked %d records, want %d (%d public fixtures x 4 profiles)", checked, want, files)
 	}
 }

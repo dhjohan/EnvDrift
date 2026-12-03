@@ -1,0 +1,8 @@
+{
+  "HOST": "10.0.0.5",
+  "DEPLOY_ENV": "production",
+  "DB_HOST": "db.internal",
+  "IMAGE_TAG": "1.4.2",
+  "SECRET_SUFFIX": "r3al-l00king-synth3tic",
+  "EMPTY": ""
+}

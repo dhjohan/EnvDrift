@@ -28,6 +28,7 @@ printf 'A B=1\n' > "$WORK/rej.env"
 printf 'SECRET=${VAR:-s3cr3t-TOK}\n' > "$WORK/sec.env"
 printf '{"VAR":"baseval"}' > "$WORK/secbase.json"
 
+RW=fixtures/realworld
 fail=0
 probe() {
   name="$1"; want="$2"; expect="$3"; forbid="$4"; shift 4
@@ -65,6 +66,21 @@ probe "help prints usage"                0 "Usage:" "" help
 probe "fail-on never exits 0 on drift"   0 "ENV_VALUE_DRIFT" "" check "$WORK/drift.env" --base-env "$WORK/base.json" --profiles docker-cli,compose --fail-on never
 probe "only-key filters findings"        0 "0 findings" "" check "$WORK/drift.env" --base-env "$WORK/base.json" --profiles docker-cli,compose --only-key ZZZ
 probe "ignore suppresses a finding"      0 "(ignored)" "" check "$WORK/drift.env" --base-env "$WORK/base.json" --profiles docker-cli,compose --ignore ENV_VALUE_DRIFT:A
+
+probe "realworld compose scenario surfaces acceptance drift" 1 "ENV_PARSE_ACCEPTANCE_DRIFT" "r3al-l00king-synth3tic" check "$RW/01-compose-export.env" --base-env "$RW/base-env.json"
+probe "realworld ci scenario surfaces interpolation drift"   1 "ENV_VALUE_DRIFT"            "db.internal"           check "$RW/02-ci-interpolation.env" --base-env "$RW/base-env.json"
+probe "realworld node scenario surfaces presence drift"      1 "ENV_KEY_PRESENCE_DRIFT"     "p@ssw0rd-synth3tic"    check "$RW/03-node-app.env" --base-env "$RW/base-env.json"
+probe "realworld multiline+unicode scenario"                 1 "ENV_VALUE_DRIFT"            "café"               check "$RW/04-multiline-unicode.env" --base-env "$RW/base-env.json"
+probe "realworld payload scenario never executes"            0 "ENV_VALUE_DRIFT"            ""                      check "$RW/05-shell-payload.env" --fail-on never
+
+rd1=$("$BIN" check "$RW/03-node-app.env" --base-env "$RW/base-env.json" --format json 2>/dev/null)
+rd2=$("$BIN" check "$RW/03-node-app.env" --base-env "$RW/base-env.json" --format json 2>/dev/null)
+if [ -n "$rd1" ] && [ "$rd1" = "$rd2" ]; then
+  echo "verify PASS: realworld scenario output is byte-identical across runs"
+else
+  echo "verify FAIL: realworld determinism"
+  fail=1
+fi
 
 OUTREPORT="$WORK/report.json"
 oout=$("$BIN" check "$WORK/clean.env" --out "$OUTREPORT" --format json 2>&1)

@@ -52,6 +52,18 @@ try {
     $sec     = Join-Path $work "sec.env";       [System.IO.File]::WriteAllText($sec,     'SECRET=${VAR:-s3cr3t-TOK}' + "`n")
     $secbase = Join-Path $work "secbase.json";  [System.IO.File]::WriteAllText($secbase, '{"VAR":"baseval"}')
 
+    $rw = "fixtures\realworld"
+    Prove "realworld compose scenario surfaces acceptance drift" 1 "ENV_PARSE_ACCEPTANCE_DRIFT" "r3al-l00king-synth3tic" @("check", "$rw\01-compose-export.env", "--base-env", "$rw\base-env.json")
+    Prove "realworld ci scenario surfaces interpolation drift"   1 "ENV_VALUE_DRIFT"            "db.internal"           @("check", "$rw\02-ci-interpolation.env", "--base-env", "$rw\base-env.json")
+    Prove "realworld node scenario surfaces presence drift"      1 "ENV_KEY_PRESENCE_DRIFT"     "p@ssw0rd-synth3tic"    @("check", "$rw\03-node-app.env", "--base-env", "$rw\base-env.json")
+    Prove "realworld multiline+unicode scenario"                 1 "ENV_VALUE_DRIFT"            ([char]0x00E9 + "f")    @("check", "$rw\04-multiline-unicode.env", "--base-env", "$rw\base-env.json")
+    Prove "realworld payload scenario never executes"            0 "ENV_VALUE_DRIFT"            ""                      @("check", "$rw\05-shell-payload.env", "--fail-on", "never")
+
+    $rd1 = & $bin check "$rw\03-node-app.env" --base-env "$rw\base-env.json" --format json 2>&1 | Out-String
+    $rd2 = & $bin check "$rw\03-node-app.env" --base-env "$rw\base-env.json" --format json 2>&1 | Out-String
+    if ($rd1.Length -gt 0 -and ($rd1 -ceq $rd2)) { Pass "realworld scenario output is byte-identical across runs" }
+    else { Fail "realworld determinism (exit json compare)"; Write-Host $rd1 }
+
     Prove "version prints its version"        0 "envdrift version" "" @("version")
     Prove "profiles lists all four"           0 "python-dotenv"    "" @("profiles")
     Prove "clean comparison exits 0"          0 ""                 "" @("check", $clean, "--profiles", "docker-cli,compose")
