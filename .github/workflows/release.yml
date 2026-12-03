@@ -43,4 +43,13 @@ jobs:
       - name: publish release assets
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/* --generate-notes
+        run: |
+          set -eu
+          tag="${GITHUB_REF_NAME}"
+          notes="release-notes/${tag}.md"
+          if [ -f "$notes" ]; then
+            gh release create "$tag" dist/* --notes-file "$notes"
+          else
+            echo "release notes not found at $notes; falling back to generated notes" >&2
+            gh release create "$tag" dist/* --generate-notes
+          fi
