@@ -1,7 +1,5 @@
 name: envdrift
-description: >-
-  Compare one dotenv file across four certified reader profiles (Docker CLI,
-  Compose, Node dotenv, python-dotenv) and fail CI on configuration drift.
+description: 'Compare a dotenv file across four certified readers (Docker CLI, Compose, Node dotenv, python-dotenv); fail CI on drift.'
 branding:
   icon: shield
   color: blue
@@ -39,7 +37,7 @@ inputs:
   version:
     description: Release tag providing the pinned binary.
     required: false
-    default: v0.1.4
+    default: v0.1.5
   token:
     description: >-
       Token used to download the release asset (github.token). Only needed for

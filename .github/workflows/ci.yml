@@ -103,6 +103,7 @@ jobs:
         continue-on-error: true
         uses: ./
         with:
+          version: v0.1.4
           path: fixtures/realworld/02-ci-interpolation.env
           base-env: fixtures/realworld/base-env.json
       - name: assert drift verdict
@@ -118,6 +119,7 @@ jobs:
         id: clean
         uses: ./
         with:
+          version: v0.1.4
           path: clean.env
       - name: assert clean verdict
         shell: bash
@@ -130,6 +132,7 @@ jobs:
         continue-on-error: true
         uses: ./
         with:
+          version: v0.1.4
           path: fixtures/realworld/02-ci-interpolation.env
           base-env: fixtures/realworld/base-env.json
           format: sarif

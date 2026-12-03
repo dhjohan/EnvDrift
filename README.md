@@ -226,7 +226,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: dhjohan/EnvDrift@v0.1.4
+      - uses: dhjohan/EnvDrift@v0.1.5
         id: drift
         with:
           path: .env.example
@@ -244,7 +244,7 @@ jobs:
 ```
 
 Action inputs mirror the CLI: `path` (required), `base-env`, `profiles`, `format`,
-`out`, `fail-on`, `show-values`, `version` (release tag, default `v0.1.4`), and
+`out`, `fail-on`, `show-values`, `version` (release tag, default `v0.1.5`), and
 `token` (only for private repositories). Outputs: `exit-code` (the contract exit
 code) and `drift` (`true` on exit 1). Pinning the tag in `uses:` pins the tool;
 `version` only needs overriding to test a different release.
@@ -256,7 +256,7 @@ Or bring your own toolchain (`go install` in a step) if you prefer:
         with:
           go-version-file: go.mod
       - name: compare certified profiles
-        run: go install github.com/dhjohan/EnvDrift/cmd/envdrift@v0.1.4 && envdrift check .env.example --format sarif --out env-drift.sarif
+        run: go install github.com/dhjohan/EnvDrift/cmd/envdrift@v0.1.5 && envdrift check .env.example --format sarif --out env-drift.sarif
 ```
 
 To see EnvDrift applied to realistic files, run it over the scenario corpus:
