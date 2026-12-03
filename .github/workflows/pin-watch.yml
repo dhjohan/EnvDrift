@@ -1,0 +1,49 @@
+# Weekly watchdog for the certified upstream pins: compares profiles/manifest.json
+# with the latest release of each upstream registry (scripts/pin_freshness.py).
+# Informational only — never bumps a pin by itself. On drift it opens or updates
+# a sticky issue; recertifying is a human decision (docs/upstream-refresh.md).
+name: Pin watch
+
+on:
+  schedule:
+    - cron: "0 8 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  freshness:
+    name: upstream pin freshness
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: compare pins to latest upstream releases
+        id: check
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set +e
+          python3 scripts/pin_freshness.py --out "$RUNNER_TEMP/pin-drift.md"
+          code=$?
+          set -e
+          if [ "$code" -eq 1 ]; then
+            echo "drift=yes" >> "$GITHUB_OUTPUT"
+          else
+            echo "drift=no" >> "$GITHUB_OUTPUT"
+          fi
+      - name: open or update the pin-drift issue
+        if: steps.check.outputs.drift == 'yes' && github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -eu
+          title="upstream pin drift"
+          existing=$(gh issue list --search "\"${title}\" in:title state:open" --json number --jq '.[0].number' || true)
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --body "$(cat "$RUNNER_TEMP/pin-drift.md")"
+          else
+            gh issue create --title "$title" --body "$(cat "$RUNNER_TEMP/pin-drift.md")"
+          fi

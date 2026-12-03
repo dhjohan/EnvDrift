@@ -1,7 +1,6 @@
 # Oracle certification workflow: runs the pinned upstream implementations over
 # the fixture corpus and verifies the committed golden outcomes are
 # reproducible. Test-only; the production binary never depends on this.
-# Action SHA pinning lands with Phase 7 release engineering.
 name: Oracle
 
 on:
@@ -13,6 +12,7 @@ on:
 
 permissions:
   contents: read
+  issues: write
 
 jobs:
   oracle:
@@ -45,3 +45,19 @@ jobs:
         run: git diff --exit-code -- oracle/outcomes/golden.jsonl
       - name: verify determinism and golden match
         run: python oracle/run_all.py --check
+      - name: report regression on scheduled failure
+        if: failure() && github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          OS_NAME: ${{ runner.os }}
+        run: |
+          set -eu
+          title="oracle certification regression"
+          existing=$(gh issue list --search "\"${title}\" in:title state:open" --json number --jq '.[0].number' || true)
+          body="Scheduled oracle certification failed on ${OS_NAME} at $(date -u +%Y-%m-%dT%H:%MZ). Run: ${RUN_URL}"
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --body "$body"
+          else
+            gh issue create --title "$title" --body "$body"
+          fi
