@@ -62,6 +62,10 @@ try {
     Prove "all four profiles compare clean"   0 ""                 "" @("check", $clean, "--profiles", "docker-cli,compose,node-dotenv,python-dotenv")
     Prove "redaction hides secret by default"  1 "string(len="      "s3cr3t-TOK" @("check", $sec, "--base-env", $secbase, "--profiles", "docker-cli,compose")
     Prove "show-values reveals secret"        1 "s3cr3t-TOK"       "" @("check", $sec, "--base-env", $secbase, "--profiles", "docker-cli,compose", "--show-values")
+    Prove "help prints usage"                 0 "Usage:"           "" @("help")
+    Prove "fail-on never exits 0 on drift"    0 "ENV_VALUE_DRIFT"  "" @("check", $drift, "--base-env", $base, "--profiles", "docker-cli,compose", "--fail-on", "never")
+    Prove "only-key filters findings"         0 "0 findings"       "" @("check", $drift, "--base-env", $base, "--profiles", "docker-cli,compose", "--only-key", "ZZZ")
+    Prove "ignore suppresses a finding"       0 "(ignored)"        "" @("check", $drift, "--base-env", $base, "--profiles", "docker-cli,compose", "--ignore", "ENV_VALUE_DRIFT:A")
 
     $outReport = Join-Path $work "report.json"
     $oout = & $bin check $clean --out $outReport --format json 2>&1 | Out-String
@@ -79,6 +83,27 @@ try {
     try { $null = ConvertFrom-Json $json } catch { $jparsed = $false }
     if (($jcode -eq 3) -and $jparsed) { Pass "json output is valid (exit 3, parses)" }
     else { Fail "json validity (exit $jcode, parses=$jparsed)"; Write-Host $json }
+
+    $sout = (Get-Content $clean -Raw | & $bin check - --profiles docker-cli,compose 2>&1 | Out-String)
+    $scode = $LASTEXITCODE
+    if (($scode -eq 0) -and ($sout -like "*0 findings*")) { Pass "stdin input works (check -) (exit 0)" }
+    else { Fail "stdin input (exit $scode)"; Write-Host $sout }
+
+    $spf = & $bin check $clean --profiles docker-cli,compose --format sarif 2>&1 | Out-String
+    $spcode = $LASTEXITCODE
+    $spok = ($spcode -eq 0) -and ($spf -like '*"name":"envdrift"*') -and ($spf -like '*"version":"2.1.0"*')
+    $spparsed = $true
+    try { $null = ConvertFrom-Json $spf } catch { $spparsed = $false }
+    if ($spok -and $spparsed) { Pass "sarif output is SARIF 2.1.0 (exit 0, parses)" }
+    else { Fail "sarif (exit $spcode, parses=$spparsed)"; Write-Host $spf }
+
+    $pfout = & $bin check $clean --profiles docker-cli,compose --format json --pretty 2>&1 | Out-String
+    $pfcode = $LASTEXITCODE
+    $pfok = ($pfcode -eq 0) -and ($pfout -match "`n  `"")
+    $pfparsed = $true
+    try { $null = ConvertFrom-Json $pfout } catch { $pfparsed = $false }
+    if ($pfok -and $pfparsed) { Pass "pretty json is indented and parses (exit 0)" }
+    else { Fail "pretty json (exit $pfcode, parses=$pfparsed)"; Write-Host $pfout }
 } finally {
     Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
 }

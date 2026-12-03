@@ -6,11 +6,13 @@ the **compiled binary**. The frozen behavioral contract — value states, findin
 exit-code precedence — lives in [behavior.md](behavior.md); this maps entry points to
 their *executable* proof rather than restating the contract.
 
-Run them all: `make verify` (Unix) or `scripts/verify.ps1` (Windows).
+Run them all: `make verify` (Unix) or `scripts/verify.ps1` (Windows). Every probe also
+fails if the captured output contains a panic/stack trace (`panic:` or `goroutine … [`).
 
 | Entry point | Observable proof criteria | Verify probe |
 |---|---|---|
 | `envdrift version` | exit `0`; prints `envdrift version` | `version prints its version` |
+| `envdrift help` / `-h` / `--help` | exit `0`; prints `Usage:` | `help prints usage` |
 | `envdrift profiles` | exit `0`; lists `docker-cli`, `compose`, `node-dotenv`, `python-dotenv` | `profiles lists all four` |
 | `envdrift check <file\|->` (clean) | exit `0`; deterministic report | `clean comparison exits 0` |
 | `check` with base-env value drift | exit `1`; finding `ENV_VALUE_DRIFT` | `value drift exits 1` |
@@ -22,6 +24,12 @@ Run them all: `make verify` (Unix) or `scripts/verify.ps1` (Windows).
 | `check --show-values` | reveals the concrete value | `show-values reveals secret` |
 | `check --out FILE --format json` | exit `0`; file contains `schemaVersion`; stdout empty | `out writes report file and keeps stdout empty` |
 | `check … --format json` | output parses as JSON | `json output is valid` |
+| `check -` (stdin) | reads input from stdin; exit `0`, `0 findings` | `stdin input works (check -)` |
+| `check --format sarif` | exit `0`; parses as JSON; `"version":"2.1.0"`, driver `"name":"envdrift"` | `sarif output is SARIF 2.1.0` |
+| `check --format json --pretty` | exit `0`; indented multi-line output that parses | `pretty json is indented and parses` |
+| `check --fail-on never` (drift input) | exit `0` despite `ENV_VALUE_DRIFT` in report | `fail-on never exits 0 on drift` |
+| `check --only-key KEY` | findings filtered to KEY; none match → exit `0`, `0 findings` | `only-key filters findings` |
+| `check --ignore RULE:KEY` | suppressed finding shown as `(ignored)`; exit `0` | `ignore suppresses a finding` |
 
 Keep this in sync with the `scripts/verify.*` probes: a stale claim surfaces when its
 probe fails (the probes run against the real binary on every PR via the informational
