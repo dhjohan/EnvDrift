@@ -27,8 +27,8 @@ Normative specs live in `docs/`: `behavior.md` (frozen contract), `architecture.
   `gofmt -l`, `go vet ./...`, `go build ./...`, `go test ./...` (unit + boundary,
   timing-hack, footgun, and comment-discipline rules), fail-fast.
 - `VERIFY_COMMAND`: `make verify` / `scripts/verify.ps1` (Windows) — builds the real
-  binary and runs it on representative inputs, asserting exit codes and output; also an
-  **informational** CI job on every PR. `make check-race` runs race where cgo is available.
+  binary and runs it on representative inputs, asserting exit codes and output; also a
+  required CI check on every PR. `make check-race` runs race where cgo is available.
 - Oracles (test-only): `python oracle/run_all.py --setup --write` (re)generates goldens;
   `--check` verifies reproducibility. Never regenerate expectations from EnvDrift itself.
 - Windows PowerShell: use `;` (not `&&`) and `Select-String` instead of `grep`.
@@ -42,7 +42,7 @@ Normative specs live in `docs/`: `behavior.md` (frozen contract), `architecture.
   a task. Verify changed behavior end-to-end against the live binary with `VERIFY_COMMAND`
   and attach concrete proof (exit codes, sanitized output, or gate output) to the PR.
 - Merging to `main` requires green CI; branch protection requires the `fmt + vet`, `test`,
-  and `build` checks on all three OSes; `verify` is informational (non-required) until stable.
+  `build`, and `verify` checks on all three OSes, plus `race (ubuntu-latest)`.
 - Frozen contract (value states, finding IDs, exit-code precedence
   `2 -> 3 -> 1 -> 4 -> 0`): `docs/behavior.md`. Pins: `profiles/manifest.json`
   (`docs/profiles.md`); goldens: pinned oracle runners (`oracle/README.md`); the report
