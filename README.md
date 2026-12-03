@@ -115,7 +115,8 @@ envdrift check .env.example --base-env base.json --format text
 ```
 
 GitHub Actions — any non-zero exit fails the build, and the report is uploaded
-regardless of the verdict:
+regardless of the verdict. The tool version is pinned so the gate is
+reproducible; reserve `@latest` for local experimentation:
 
 ```yaml
 name: env-drift
@@ -129,7 +130,7 @@ jobs:
         with:
           go-version-file: go.mod
       - name: compare certified profiles
-        run: go install github.com/dhjohan/EnvDrift/cmd/envdrift@latest && envdrift check .env.example --format sarif --out env-drift.sarif
+        run: go install github.com/dhjohan/EnvDrift/cmd/envdrift@v0.1.3 && envdrift check .env.example --format sarif --out env-drift.sarif
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
