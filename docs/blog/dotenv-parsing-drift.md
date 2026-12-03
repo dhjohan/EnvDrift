@@ -117,7 +117,7 @@ these deployment-shaped scenarios in `fixtures/realworld/` (synthetic values onl
 One step, no Go toolchain in the job:
 
 ```yaml
-- uses: dhjohan/EnvDrift@v0.1.4
+- uses: dhjohan/EnvDrift@v0.1.5
   with:
     path: .env.example
     format: sarif
