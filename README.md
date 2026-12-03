@@ -10,6 +10,103 @@ EnvDrift compares how four pinned dotenv implementations parse the same file, ex
 
 Docker CLI `--env-file`, Compose, Node's `dotenv`, and Python's `python-dotenv` parse the same `.env` file differently: quoting, `$VAR` interpolation, escapes, and what counts as an error all vary. That drift usually surfaces at deploy time. EnvDrift runs one file through all four pinned implementations and reports exactly where they diverge.
 
+## 60-second demo
+
+Build (or install with `go install github.com/dhjohan/EnvDrift/cmd/envdrift@latest`):
+
+```sh
+go build -o envdrift ./cmd/envdrift
+```
+
+A CI-shaped `.env` (synthetic values only):
+
+```sh
+cat > ci.env <<'EOF'
+IMAGE_NAME=${IMAGE_TAG}
+REGISTRY=${REGISTRY:-registry.internal}
+REF=refs/heads/main
+DEFAULTED=${MISSING_KEY:-fallback}
+ESCAPED_DOLLAR=\$HOME
+EOF
+
+cat > base.json <<'EOF'
+{"IMAGE_TAG":"1.4.2","REGISTRY":"registry.internal","MISSING_KEY":""}
+EOF
+```
+
+One file, four readers. By default the report shows **states and value lengths only** — never raw values:
+
+```sh
+$ envdrift check ci.env --base-env base.json
+envdrift 0.1.4
+ENV_VALUE_DRIFT DEFAULTED
+  compose=string(len=8)
+  docker-cli=string(len=24)
+  node-dotenv=string(len=24)
+  python-dotenv=empty
+  Key values differ across accepted profiles.
+ENV_VALUE_DRIFT ESCAPED_DOLLAR
+  compose=string(len=1)
+  docker-cli=string(len=6)
+  node-dotenv=string(len=6)
+  python-dotenv=string(len=6)
+  Key values differ across accepted profiles.
+ENV_VALUE_DRIFT IMAGE_NAME
+  compose=string(len=5)
+  docker-cli=string(len=12)
+  node-dotenv=string(len=12)
+  python-dotenv=string(len=5)
+  Key values differ across accepted profiles.
+ENV_VALUE_DRIFT REGISTRY
+  compose=string(len=17)
+  docker-cli=string(len=30)
+  node-dotenv=string(len=30)
+  python-dotenv=string(len=17)
+  Key values differ across accepted profiles.
+4 findings (0 ignored), exit 1
+```
+
+The same run with `--show-values` (values printed to stdout, a secret warning to stderr) makes the mechanism obvious:
+
+```sh
+$ envdrift check ci.env --base-env base.json --show-values
+envdrift 0.1.4
+ENV_VALUE_DRIFT DEFAULTED
+  compose=string("fallback")
+  docker-cli=string("${MISSING_KEY:-fallback}")
+  node-dotenv=string("${MISSING_KEY:-fallback}")
+  python-dotenv=empty
+  Key values differ across accepted profiles.
+ENV_VALUE_DRIFT ESCAPED_DOLLAR
+  compose=string("\\")
+  docker-cli=string("\\$HOME")
+  node-dotenv=string("\\$HOME")
+  python-dotenv=string("\\$HOME")
+  Key values differ across accepted profiles.
+ENV_VALUE_DRIFT IMAGE_NAME
+  compose=string("1.4.2")
+  docker-cli=string("${IMAGE_TAG}")
+  node-dotenv=string("${IMAGE_TAG}")
+  python-dotenv=string("1.4.2")
+  Key values differ across accepted profiles.
+ENV_VALUE_DRIFT REGISTRY
+  compose=string("registry.internal")
+  docker-cli=string("${REGISTRY:-registry.internal}")
+  node-dotenv=string("${REGISTRY:-registry.internal}")
+  python-dotenv=string("registry.internal")
+  Key values differ across accepted profiles.
+4 findings (0 ignored), exit 1
+envdrift: warning: --show-values is enabled; the report may contain secrets
+```
+
+Three lessons from one file:
+
+- **Interpolation splits the field.** Compose and `python-dotenv` expand `${VAR}`; Node `dotenv` and Docker CLI pass it through literally. The same `IMAGE_NAME` line is `1.4.2` to two readers and `${IMAGE_TAG}` to the other two.
+- **Empty is not unset.** With `MISSING_KEY=""` present, Compose still uses the fallback (`fallback`, 8 chars) while `python-dotenv` yields an empty value — the same line produces three distinct values.
+- **Escape handling differs.** `\$HOME` reads as a single `\` in Compose and as literal `\$HOME` (6 chars) elsewhere.
+
+Exit `1` is the drift verdict, which is exactly what you want in CI. `--fail-on never` turns the tool into a pure reporter (`exit 0` on drift).
+
 ## Overview
 
 EnvDrift is a library-level dotenv compatibility tool: it loads a single `.env` file and runs it through four certified profiles — Docker CLI (`pkg/kvfile`), Compose (`compose-go/dotenv.ParseWithLookup`), Node (`motdotla/dotenv`, default `parse()`), and Python (`python-dotenv`, `interpolate=True`) — then reports divergence in acceptance, key presence, nullness, or values. The binary is pure Go and hermetic (no Node/Python at runtime, no network, no telemetry, no shell execution) and emits deterministic text, JSON (schema v1), and SARIF 2.1.0 output for CI and agent workflows.
@@ -115,8 +212,11 @@ envdrift check .env.example --base-env base.json --format text
 ```
 
 GitHub Actions — any non-zero exit fails the build, and the report is uploaded
-regardless of the verdict. The tool version is pinned so the gate is
-reproducible; reserve `@latest` for local experimentation:
+regardless of the verdict. The binary is pinned to a release tag and SHA256-verified
+on download, so the gate is reproducible; reserve `@latest` for local experimentation.
+
+Use the [GitHub Action](https://github.com/marketplace/actions/envdrift) — no Go
+toolchain in the job:
 
 ```yaml
 name: env-drift
@@ -125,17 +225,38 @@ jobs:
   envdrift:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dhjohan/EnvDrift@v0.1.4
+        id: drift
         with:
-          go-version-file: go.mod
-      - name: compare certified profiles
-        run: go install github.com/dhjohan/EnvDrift/cmd/envdrift@v0.1.3 && envdrift check .env.example --format sarif --out env-drift.sarif
+          path: .env.example
+          format: sarif
+          out: env-drift.sarif
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
           name: env-drift.sarif
           path: env-drift.sarif
+      - name: report verdict
+        run: |
+          echo "exit code: ${{ steps.drift.outputs.exit-code }}"
+          echo "drift: ${{ steps.drift.outputs.drift }}"
+```
+
+Action inputs mirror the CLI: `path` (required), `base-env`, `profiles`, `format`,
+`out`, `fail-on`, `show-values`, `version` (release tag, default `v0.1.4`), and
+`token` (only for private repositories). Outputs: `exit-code` (the contract exit
+code) and `drift` (`true` on exit 1). Pinning the tag in `uses:` pins the tool;
+`version` only needs overriding to test a different release.
+
+Or bring your own toolchain (`go install` in a step) if you prefer:
+
+```yaml
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: compare certified profiles
+        run: go install github.com/dhjohan/EnvDrift/cmd/envdrift@v0.1.4 && envdrift check .env.example --format sarif --out env-drift.sarif
 ```
 
 To see EnvDrift applied to realistic files, run it over the scenario corpus:
