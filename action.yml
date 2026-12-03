@@ -1,0 +1,157 @@
+name: envdrift
+description: >-
+  Compare one dotenv file across four certified reader profiles (Docker CLI,
+  Compose, Node dotenv, python-dotenv) and fail CI on configuration drift.
+branding:
+  icon: shield
+  color: blue
+
+inputs:
+  path:
+    description: Path to the dotenv file to compare.
+    required: true
+  base-env:
+    description: >-
+      Optional JSON file holding an object of base-environment strings, used to
+      evaluate ${VAR} interpolation. Omit for an empty base environment.
+    required: false
+    default: ''
+  profiles:
+    description: Comma-separated subset of profiles. Omit for all four.
+    required: false
+    default: ''
+  format:
+    description: 'Report format: text, json, or sarif. Defaults to text.'
+    required: false
+    default: ''
+  out:
+    description: Optional file to write the report to (atomic). Omit for stdout.
+    required: false
+    default: ''
+  fail-on:
+    description: drift (exit 1 on drift, default) or never.
+    required: false
+    default: ''
+  show-values:
+    description: Set to true to unredact values in the report. Defaults to false.
+    required: false
+    default: 'false'
+  version:
+    description: Release tag providing the pinned binary.
+    required: false
+    default: v0.1.4
+  token:
+    description: >-
+      Token used to download the release asset (github.token). Only needed for
+      private repositories; public releases download anonymously.
+    required: false
+    default: ''
+
+outputs:
+  exit-code:
+    description: >-
+      EnvDrift's contract exit code: 0 no drift, 1 drift, 2 error,
+      3 incomplete analysis, 4 every reader rejected the input.
+  drift:
+    description: "'true' when exit-code is 1 (drift found), otherwise 'false'."
+
+runs:
+  using: composite
+  steps:
+    - id: resolve
+      shell: bash
+      env:
+        INPUT_VERSION: ${{ inputs.version }}
+      run: |
+        set -eu
+        case "$RUNNER_OS" in
+          Linux) platform=linux ;;
+          macOS) platform=darwin ;;
+          Windows) platform=windows ;;
+          *) echo "unsupported RUNNER_OS: $RUNNER_OS" >&2; exit 1 ;;
+        esac
+        case "$RUNNER_ARCH" in
+          X64) arch=amd64 ;;
+          ARM64) arch=arm64 ;;
+          *) echo "unsupported RUNNER_ARCH: $RUNNER_ARCH" >&2; exit 1 ;;
+        esac
+        asset="envdrift_${INPUT_VERSION}_${platform}_${arch}"
+        if [ "$platform" = "windows" ]; then asset="${asset}.exe"; fi
+        bin="$RUNNER_TEMP/envdrift-action"
+        mkdir -p "$bin"
+        echo "asset=$asset" >> "$GITHUB_OUTPUT"
+        echo "workdir=$bin" >> "$GITHUB_OUTPUT"
+
+    - id: download
+      shell: bash
+      env:
+        INPUT_TOKEN: ${{ inputs.token }}
+        GH_TOKEN: ${{ github.token }}
+        ASSET: ${{ steps.resolve.outputs.asset }}
+        WORKDIR: ${{ steps.resolve.outputs.workdir }}
+      run: |
+        set -eu
+        url="https://github.com/dhjohan/EnvDrift/releases/download/${{ inputs.version }}"
+        token="${INPUT_TOKEN:-${GH_TOKEN:-}}"
+        auth=()
+        if [ -n "$token" ]; then auth=(-H "Authorization: Bearer $token"); fi
+        curl -fsSL ${auth+"${auth[@]}"} -o "$WORKDIR/$ASSET" "$url/$ASSET"
+        curl -fsSL ${auth+"${auth[@]}"} -o "$WORKDIR/SHA256SUMS" "$url/SHA256SUMS"
+
+    - id: verify
+      shell: bash
+      env:
+        ASSET: ${{ steps.resolve.outputs.asset }}
+        WORKDIR: ${{ steps.resolve.outputs.workdir }}
+      run: |
+        set -eu
+        actual=$(openssl dgst -sha256 "$WORKDIR/$ASSET" | awk '{print $NF}')
+        expected=$(grep "[ /]$ASSET$" "$WORKDIR/SHA256SUMS" | awk '{print $1}')
+        if [ -z "$expected" ]; then
+          echo "asset not listed in SHA256SUMS" >&2
+          exit 1
+        fi
+        if [ "$actual" != "$expected" ]; then
+          echo "checksum mismatch: expected $expected, got $actual" >&2
+          exit 1
+        fi
+        chmod +x "$WORKDIR/$ASSET"
+        echo "checksum verified: $ASSET"
+
+    - id: compare
+      shell: bash
+      env:
+        INPUT_PATH: ${{ inputs.path }}
+        INPUT_BASE_ENV: ${{ inputs.base-env }}
+        INPUT_PROFILES: ${{ inputs.profiles }}
+        INPUT_FORMAT: ${{ inputs.format }}
+        INPUT_OUT: ${{ inputs.out }}
+        INPUT_FAIL_ON: ${{ inputs.fail-on }}
+        INPUT_SHOW_VALUES: ${{ inputs.show-values }}
+        ASSET: ${{ steps.resolve.outputs.asset }}
+        WORKDIR: ${{ steps.resolve.outputs.workdir }}
+      run: |
+        set -u
+        args=(check)
+        [ -n "$INPUT_PATH" ] && args+=("$INPUT_PATH")
+        [ -n "$INPUT_BASE_ENV" ] && args+=(--base-env "$INPUT_BASE_ENV")
+        [ -n "$INPUT_PROFILES" ] && args+=(--profiles "$INPUT_PROFILES")
+        [ -n "$INPUT_FORMAT" ] && args+=(--format "$INPUT_FORMAT")
+        [ -n "$INPUT_OUT" ] && args+=(--out "$INPUT_OUT")
+        [ -n "$INPUT_FAIL_ON" ] && args+=(--fail-on "$INPUT_FAIL_ON")
+        [ "$INPUT_SHOW_VALUES" = "true" ] && args+=(--show-values)
+        set +e
+        "$WORKDIR/$ASSET" "${args[@]}"
+        code=$?
+        set -e
+        echo "exit-code=$code" >> "$GITHUB_OUTPUT"
+        echo "drift=$([ "$code" = 1 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+        case "$code" in
+          0) echo "envdrift: no drift" ;;
+          1) echo "::error::envdrift found configuration drift (exit 1)" ;;
+          2) echo "::error::envdrift usage, I/O, or internal error (exit 2)" ;;
+          3) echo "::error::envdrift analysis incomplete or uncertified (exit 3)" ;;
+          4) echo "::error::every selected reader rejected the input (exit 4)" ;;
+          *) echo "::error::envdrift unexpected exit $code" ;;
+        esac
+        exit "$code"
