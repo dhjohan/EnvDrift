@@ -14,7 +14,7 @@ Docker CLI `--env-file`, Compose, Node's `dotenv`, and Python's `python-dotenv` 
 
 EnvDrift is a library-level dotenv compatibility tool: it loads a single `.env` file and runs it through four certified profiles — Docker CLI (`pkg/kvfile`), Compose (`compose-go/dotenv.ParseWithLookup`), Node (`motdotla/dotenv`, default `parse()`), and Python (`python-dotenv`, `interpolate=True`) — then reports divergence in acceptance, key presence, nullness, or values. The binary is pure Go and hermetic (no Node/Python at runtime, no network, no telemetry, no shell execution) and emits deterministic text, JSON (schema v1), and SARIF 2.1.0 output for CI and agent workflows.
 
-**Status:** `envdrift check` compares all four certified profiles (`docker-cli`, `compose`, `node-dotenv`, `python-dotenv`) with deterministic output and contract exit codes; all four are differential-certified against the pinned upstream oracles (50-case corpus, 400 fixed-seed differential cases, and 5 public OSS `.env.example` files). Reports are redacted by default (`--show-values` opts in with a warning), diagnostics go to stderr, and `--out` writes atomically.
+**Status:** `envdrift check` compares all four certified profiles (`docker-cli`, `compose`, `node-dotenv`, `python-dotenv`) with deterministic output and contract exit codes; all four are differential-certified against the pinned upstream oracles (50-case corpus, 400 fixed-seed differential cases, and 10 public OSS `.env.example` files). Reports are redacted by default (`--show-values` opts in with a warning), diagnostics go to stderr, and `--out` writes atomically.
 
 ## Install
 
@@ -95,6 +95,50 @@ Precedence: `2 → 3 → 1 → 4 → 0`. `--fail-on never` suppresses only exit 
 | `python-dotenv` | theskumar/python-dotenv `dotenv_values(interpolate=True)` | v1.2.4 |
 
 Exact commits, APIs, licenses, and known limitations: `profiles/manifest.json` and [docs/profiles.md](docs/profiles.md).
+
+## Real-world usage
+
+EnvDrift is a CI gate against a repository's own `.env.example`. It needs no
+network, no credentials, and never stores the file:
+
+```sh
+envdrift check .env.example --format sarif --out env-drift.sarif
+echo "exit: $?"    # 0 no drift, 1 drift, 3 incomplete, 4 all rejected, 2 error
+```
+
+Optionally supply a simulated base environment (a JSON object of strings) so
+`${VAR}` interpolation is evaluated against known values instead of an empty
+document:
+
+```sh
+envdrift check .env.example --base-env base.json --format text
+```
+
+GitHub Actions — any non-zero exit fails the build, and the report is uploaded
+regardless of the verdict:
+
+```yaml
+name: env-drift
+on: [push, pull_request]
+jobs:
+  envdrift:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: go.mod
+      - name: compare certified profiles
+        run: go install github.com/dhjohan/EnvDrift/cmd/envdrift@latest && envdrift check .env.example --format sarif --out env-drift.sarif
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: env-drift.sarif
+          path: env-drift.sarif
+```
+
+To see EnvDrift applied to realistic files, run it over the scenario corpus:
+`fixtures/realworld/` (documented in [fixtures/realworld/README.md](fixtures/realworld/README.md)).
 
 ## Docs
 
