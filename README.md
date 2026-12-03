@@ -1,22 +1,24 @@
 # EnvDrift
 
 [![CI](https://github.com/dhjohan/EnvDrift/actions/workflows/ci.yml/badge.svg)](https://github.com/dhjohan/EnvDrift/actions/workflows/ci.yml)
+[![release](https://img.shields.io/github/v/release/dhjohan/EnvDrift)](https://github.com/dhjohan/EnvDrift/releases)
+[![license](https://img.shields.io/github/license/dhjohan/EnvDrift)](LICENSE)
 
 EnvDrift compares how four pinned dotenv implementations parse the same file, exposing configuration drift before deployment — pure Go, no external runtimes.
 
 ## Why EnvDrift
 
-Docker CLI `--env-file`, Compose, Node's `dotenv`, and Python's `python-dotenv` parse the same `.env` file differently: quoting, `$VAR` interpolation, escapes, and what counts as an error all vary. That drift usually surfaces at deploy time, when different tools disagree about the same file. EnvDrift runs one file through all four pinned implementations and reports exactly where they diverge — acceptance, key presence, nullness, and values.
+Docker CLI `--env-file`, Compose, Node's `dotenv`, and Python's `python-dotenv` parse the same `.env` file differently: quoting, `$VAR` interpolation, escapes, and what counts as an error all vary. That drift usually surfaces at deploy time. EnvDrift runs one file through all four pinned implementations and reports exactly where they diverge.
 
 ## Overview
 
-EnvDrift is a library-level dotenv compatibility tool. It loads a single `.env` file and runs it through four pinned, certified profiles — Docker CLI (`pkg/kvfile`), Compose (`compose-go/dotenv.ParseWithLookup`), Node (`motdotla/dotenv`), and Python (`python-dotenv`, `interpolate=True`) — then reports any divergence in acceptance, key presence, nullness, or values. It is a self-contained pure-Go binary that runs hermetically (no Node/Python at runtime, no network, no telemetry, no shell execution) and emits deterministic text, JSON, and SARIF output for CI and agent workflows.
+EnvDrift is a library-level dotenv compatibility tool: it loads a single `.env` file and runs it through four certified profiles — Docker CLI (`pkg/kvfile`), Compose (`compose-go/dotenv.ParseWithLookup`), Node (`motdotla/dotenv`, default `parse()`), and Python (`python-dotenv`, `interpolate=True`) — then reports divergence in acceptance, key presence, nullness, or values. The binary is pure Go and hermetic (no Node/Python at runtime, no network, no telemetry, no shell execution) and emits deterministic text, JSON (schema v1), and SARIF 2.1.0 output for CI and agent workflows.
 
-**Status:** `envdrift check` compares all four certified profiles (`docker-cli`, `compose`, `node-dotenv`, `python-dotenv`) with deterministic **text, JSON (schema v1, validated in tests), and SARIF 2.1.0** output and contract exit codes; all four are differential-certified against the pinned upstream oracles (50-case corpus, 400 fixed-seed differential cases, and 5 public OSS `.env.example` files). Reports are redacted by default (`--show-values` opts in with a warning), diagnostics go to stderr, and `--out` writes atomically.
+**Status:** `envdrift check` compares all four certified profiles (`docker-cli`, `compose`, `node-dotenv`, `python-dotenv`) with deterministic output and contract exit codes; all four are differential-certified against the pinned upstream oracles (50-case corpus, 400 fixed-seed differential cases, and 5 public OSS `.env.example` files). Reports are redacted by default (`--show-values` opts in with a warning), diagnostics go to stderr, and `--out` writes atomically.
 
 ## Install
 
-Requires **Go 1.26+**. EnvDrift has no third-party runtime dependencies beyond the upstream parsers pinned in `go.mod`.
+Requires **Go 1.26+**. The release binary links only the pinned upstream Go parsers and the small dependency set they require (`compose-go`, `docker/cli`, `logrus`, `golang.org/x/sys`); the JSON-schema validator runs in tests only. Full attribution: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ```sh
 # Install the CLI with the Go toolchain:
@@ -27,7 +29,7 @@ go build -o bin/envdrift ./cmd/envdrift
 ./bin/envdrift version
 ```
 
-Prebuilt binaries for Linux, macOS, and Windows are attached to each [release](https://github.com/dhjohan/EnvDrift/releases), alongside `SHA256SUMS`.
+Prebuilt binaries for Linux, macOS, and Windows (amd64 and arm64) are attached to each [release](https://github.com/dhjohan/EnvDrift/releases), with `SHA256SUMS`, `LICENSE`, and `THIRD_PARTY_NOTICES.md`. Binaries built from a clone report the VCS-stamped version (for example `0.1.1+dirty`); release binaries and `go install` report the tagged version.
 
 ## Usage
 
@@ -49,8 +51,8 @@ $ envdrift check drift.env --base-env base.json --profiles docker-cli,compose
 envdrift 0.1.1
 ENV_VALUE_DRIFT A
   compose=string(len=3)
-  docker-cli=string(len=16)
-  A concrete value differs across accepted profiles.
+  docker-cli=string(len=15)
+  Key values differ across accepted profiles.
 1 findings (0 ignored), exit 1
 ```
 
@@ -101,6 +103,8 @@ Exact commits, APIs, licenses, and known limitations: `profiles/manifest.json` a
 - [docs/profiles.md](docs/profiles.md) — profile pins and limitations
 - [docs/json-schema.md](docs/json-schema.md) — report schema v1
 - [docs/security.md](docs/security.md) — hermeticity and secret safety
+- [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) — third-party licenses shipped in a release
+- [SECURITY.md](SECURITY.md) — security policy and private vulnerability reporting
 - [oracle/README.md](oracle/README.md) — pinned upstream oracle runners and golden outcomes (test tooling only)
 
 ## Build and test
