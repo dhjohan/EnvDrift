@@ -65,7 +65,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	}
 	switch args[0] {
 	case "version":
-		fmt.Fprintf(stdout, "envdrift version %s\n", version.Version)
+		fmt.Fprintf(stdout, "envdrift version %s\n", version.Current())
 		return ExitOK
 	case "profiles":
 		return runProfiles(stdout, stderr)
@@ -259,7 +259,7 @@ func runCheck(args []string, stdout, stderr io.Writer) int {
 	}
 
 	r := report.Report{
-		ToolVersion: version.Version,
+		ToolVersion: version.Current(),
 		Input: report.Input{
 			Source:       file,
 			DigestSHA256: src.Digest,

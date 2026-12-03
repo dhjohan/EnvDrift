@@ -46,7 +46,7 @@ Example — value drift between two readers:
 $ printf 'A=${VAR:-default}\n' > drift.env
 $ printf '{"VAR":"set"}\n' > base.json
 $ envdrift check drift.env --base-env base.json --profiles docker-cli,compose
-envdrift 0.1.0-dev
+envdrift 0.1.1
 ENV_VALUE_DRIFT A
   compose=string(len=3)
   docker-cli=string(len=16)
