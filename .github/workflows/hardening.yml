@@ -1,5 +1,6 @@
-# Scheduled hardening: longer fuzz runs and the full differential suites.
-# Per-change CI stays fast; this runs weekly and on manual dispatch.
+# Scheduled hardening: longer fuzz runs, the full differential suites, and the
+# runtime verification harness against the compiled binary. Per-change CI stays
+# fast; this runs weekly and on manual dispatch.
 name: Hardening
 
 on:
@@ -9,6 +10,7 @@ on:
 
 permissions:
   contents: read
+  issues: write
 
 jobs:
   fuzz:
@@ -32,3 +34,26 @@ jobs:
         run: go test ./internal/input -run=^$ -fuzz=FuzzLoadBaseEnvNeverPanics -fuzztime=30s
       - name: fuzz report serialization
         run: go test ./internal/report -run=^$ -fuzz=FuzzReportDeterministicAndRedacted -fuzztime=30s
+      - name: fuzz comparator
+        run: go test ./internal/compare -run=^$ -fuzz=FuzzCompareInvariants -fuzztime=30s
+      - name: race detector (cgo available on Linux)
+        if: runner.os == 'Linux'
+        run: go test -race ./...
+      - name: build and verify the real binary
+        run: bash scripts/verify.sh
+      - name: report regression on scheduled failure
+        if: failure() && github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          OS_NAME: ${{ runner.os }}
+        run: |
+          set -eu
+          title="hardening regression"
+          existing=$(gh issue list --search "\"${title}\" in:title state:open" --json number --jq '.[0].number' || true)
+          body="Scheduled hardening failed on ${OS_NAME} at $(date -u +%Y-%m-%dT%H:%MZ). Run: ${RUN_URL}"
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --body "$body"
+          else
+            gh issue create --title "$title" --body "$body"
+          fi
