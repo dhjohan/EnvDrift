@@ -1,5 +1,6 @@
-# CI: formatting, vet, unit tests, builds, and end-to-end verify (all required).
-# Actions are pinned to immutable commit SHAs; bump them deliberately via review.
+# CI: formatting, vet, unit tests, builds, and end-to-end verify (all required),
+# plus an optional action self-consume job. Actions are pinned to immutable
+# commit SHAs; bump them deliberately via review.
 name: CI
 
 on:
@@ -87,3 +88,55 @@ jobs:
       - name: end-to-end verify
         shell: bash
         run: ./scripts/verify.sh
+
+  action-self-consume:
+    name: action self-consume (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: drift case fails the step with exit-code 1
+        id: drift
+        continue-on-error: true
+        uses: ./
+        with:
+          path: fixtures/realworld/02-ci-interpolation.env
+          base-env: fixtures/realworld/base-env.json
+      - name: assert drift verdict
+        shell: bash
+        run: |
+          test "${{ steps.drift.outcome }}" = "failure"
+          test "${{ steps.drift.outputs.exit-code }}" = "1"
+          test "${{ steps.drift.outputs.drift }}" = "true"
+      - name: write a clean fixture
+        shell: bash
+        run: printf 'A=1\n' > clean.env
+      - name: clean case passes with exit-code 0
+        id: clean
+        uses: ./
+        with:
+          path: clean.env
+      - name: assert clean verdict
+        shell: bash
+        run: |
+          test "${{ steps.clean.outcome }}" = "success"
+          test "${{ steps.clean.outputs.exit-code }}" = "0"
+          test "${{ steps.clean.outputs.drift }}" = "false"
+      - name: sarif report is written for the drift case
+        id: sarif
+        continue-on-error: true
+        uses: ./
+        with:
+          path: fixtures/realworld/02-ci-interpolation.env
+          base-env: fixtures/realworld/base-env.json
+          format: sarif
+          out: env-drift.sarif
+      - name: assert sarif artifact
+        shell: bash
+        run: |
+          test -s env-drift.sarif
+          grep -q '"version":"2.1.0"' env-drift.sarif
+          test "${{ steps.sarif.outputs.exit-code }}" = "1"
