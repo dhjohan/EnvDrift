@@ -47,6 +47,9 @@ Normative specs live in `docs/`: `behavior.md` (frozen contract), `architecture.
   `2 -> 3 -> 1 -> 4 -> 0`): `docs/behavior.md`. Pins: `profiles/manifest.json`
   (`docs/profiles.md`); goldens: pinned oracle runners (`oracle/README.md`); the report
   schema is additive and backward-compatible only (`docs/security.md`).
+- Releases: hand-written notes live in `release-notes/<tag>.md`; the release workflow
+  uses `--notes-file` when the file exists for the tag and falls back to generated
+  notes otherwise, so a tag without one still ships.
 - Anti-staleness: Dependabot (`.github/dependabot.yml`, weekly) keeps deps and
   action pins fresh; the weekly Pin watch (`scripts/pin_freshness.py`) files an
   issue when certified pins lag upstream. Recertify only via `docs/upstream-refresh.md`.
