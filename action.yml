@@ -52,8 +52,10 @@ outputs:
     description: >-
       EnvDrift's contract exit code: 0 no drift, 1 drift, 2 error,
       3 incomplete analysis, 4 every reader rejected the input.
+    value: ${{ steps.compare.outputs.exit-code }}
   drift:
     description: "'true' when exit-code is 1 (drift found), otherwise 'false'."
+    value: ${{ steps.compare.outputs.drift }}
 
 runs:
   using: composite
