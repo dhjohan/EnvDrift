@@ -61,6 +61,10 @@ probe "universal rejection exits 4"      4 "" "" check "$WORK/rej.env" --profile
 probe "all four profiles compare clean"  0 "" "" check "$WORK/clean.env" --profiles docker-cli,compose,node-dotenv,python-dotenv
 probe "redaction hides secret by default" 1 "string(len=" "s3cr3t-TOK" check "$WORK/sec.env" --base-env "$WORK/secbase.json" --profiles docker-cli,compose
 probe "show-values reveals secret"       1 "s3cr3t-TOK" "" check "$WORK/sec.env" --base-env "$WORK/secbase.json" --profiles docker-cli,compose --show-values
+probe "help prints usage"                0 "Usage:" "" help
+probe "fail-on never exits 0 on drift"   0 "ENV_VALUE_DRIFT" "" check "$WORK/drift.env" --base-env "$WORK/base.json" --profiles docker-cli,compose --fail-on never
+probe "only-key filters findings"        0 "0 findings" "" check "$WORK/drift.env" --base-env "$WORK/base.json" --profiles docker-cli,compose --only-key ZZZ
+probe "ignore suppresses a finding"      0 "(ignored)" "" check "$WORK/drift.env" --base-env "$WORK/base.json" --profiles docker-cli,compose --ignore ENV_VALUE_DRIFT:A
 
 OUTREPORT="$WORK/report.json"
 oout=$("$BIN" check "$WORK/clean.env" --out "$OUTREPORT" --format json 2>&1)
@@ -96,6 +100,51 @@ if [ "$jok" = 1 ]; then
 else
   echo "verify FAIL: json validity (exit $jcode)"
   echo "$jout"
+  fail=1
+fi
+
+sout=$(printf 'A=1\n' | "$BIN" check - --profiles docker-cli,compose 2>&1)
+scode=$?
+if [ "$scode" = 0 ] && printf '%s' "$sout" | grep -q '0 findings'; then
+  echo "verify PASS: stdin input works (check -) (exit 0)"
+else
+  echo "verify FAIL: stdin input (exit $scode)"
+  echo "$sout"
+  fail=1
+fi
+
+spf=$("$BIN" check "$WORK/clean.env" --profiles docker-cli,compose --format sarif 2>&1)
+spcode=$?
+spok=1
+[ "$spcode" = 0 ] || spok=0
+printf '%s' "$spf" | grep -q '"name":"envdrift"' || spok=0
+printf '%s' "$spf" | grep -q '"version":"2.1.0"' || spok=0
+spparsed=1
+if [ -n "$jsp" ]; then
+  printf '%s' "$spf" | "$jsp" -c "import sys,json; json.load(sys.stdin)" 2>/dev/null || spparsed=0
+fi
+if [ "$spok" = 1 ] && [ "$spparsed" = 1 ]; then
+  echo "verify PASS: sarif output is SARIF 2.1.0 (exit 0, parses)"
+else
+  echo "verify FAIL: sarif (exit $spcode, parses=$spparsed)"
+  echo "$spf"
+  fail=1
+fi
+
+pfout=$("$BIN" check "$WORK/clean.env" --profiles docker-cli,compose --format json --pretty 2>&1)
+pfcode=$?
+pfok=1
+[ "$pfcode" = 0 ] || pfok=0
+printf '%s' "$pfout" | grep -q '^  "' || pfok=0
+pfparsed=1
+if [ -n "$jsp" ]; then
+  printf '%s' "$pfout" | "$jsp" -c "import sys,json; json.load(sys.stdin)" 2>/dev/null || pfparsed=0
+fi
+if [ "$pfok" = 1 ] && [ "$pfparsed" = 1 ]; then
+  echo "verify PASS: pretty json is indented and parses (exit 0)"
+else
+  echo "verify FAIL: pretty json (exit $pfcode, parses=$pfparsed)"
+  echo "$pfout"
   fail=1
 fi
 
