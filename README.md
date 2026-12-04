@@ -15,11 +15,9 @@ Docker CLI `--env-file`, Compose, Node's `dotenv`, and Python's `python-dotenv` 
 
 ## 60-second demo
 
-Build (or install with `go install github.com/dhjohan/EnvDrift/cmd/envdrift@latest`):
-
-```sh
-go build -o envdrift ./cmd/envdrift
-```
+With `envdrift` on your `PATH` (see [Install](#install) — `go install` or a
+prebuilt binary; building from source is the alternative there). The demo uses
+POSIX shell heredocs — on Windows, use WSL or Git Bash.
 
 A CI-shaped `.env` (synthetic values only):
 
@@ -69,36 +67,19 @@ ENV_VALUE_DRIFT REGISTRY
 4 findings (0 ignored), exit 1
 ```
 
-The same run with `--show-values` (values printed to stdout, a secret warning to stderr) makes the mechanism obvious:
+`--show-values` opts into concrete values (a secret warning goes to stderr) —
+here narrowed to a single key with `--only-key`:
 
 ```sh
-$ envdrift check ci.env --base-env base.json --show-values
+$ envdrift check ci.env --base-env base.json --show-values --only-key IMAGE_NAME
 envdrift 0.1.5
-ENV_VALUE_DRIFT DEFAULTED
-  compose=string("fallback")
-  docker-cli=string("${MISSING_KEY:-fallback}")
-  node-dotenv=string("${MISSING_KEY:-fallback}")
-  python-dotenv=empty
-  Key values differ across accepted profiles.
-ENV_VALUE_DRIFT ESCAPED_DOLLAR
-  compose=string("\\")
-  docker-cli=string("\\$HOME")
-  node-dotenv=string("\\$HOME")
-  python-dotenv=string("\\$HOME")
-  Key values differ across accepted profiles.
 ENV_VALUE_DRIFT IMAGE_NAME
   compose=string("1.4.2")
   docker-cli=string("${IMAGE_TAG}")
   node-dotenv=string("${IMAGE_TAG}")
   python-dotenv=string("1.4.2")
   Key values differ across accepted profiles.
-ENV_VALUE_DRIFT REGISTRY
-  compose=string("registry.internal")
-  docker-cli=string("${REGISTRY:-registry.internal}")
-  node-dotenv=string("${REGISTRY:-registry.internal}")
-  python-dotenv=string("registry.internal")
-  Key values differ across accepted profiles.
-4 findings (0 ignored), exit 1
+1 findings (0 ignored), exit 1
 envdrift: warning: --show-values is enabled; the report may contain secrets
 ```
 
@@ -114,14 +95,14 @@ Exit `1` is the drift verdict, which is exactly what you want in CI. `--fail-on 
 
 EnvDrift is a library-level dotenv compatibility tool: it loads a single `.env` file and runs it through four certified profiles — Docker CLI (`pkg/kvfile`), Compose (`compose-go/dotenv.ParseWithLookup`), Node (`motdotla/dotenv`, default `parse()`), and Python (`python-dotenv`, `interpolate=True`) — then reports divergence in acceptance, key presence, nullness, or values. The binary is pure Go and hermetic (no Node/Python at runtime, no network, no telemetry, no shell execution) and emits deterministic text, JSON (schema v1), and SARIF 2.1.0 output for CI and agent workflows.
 
-**Status:** `envdrift check` compares all four certified profiles (`docker-cli`, `compose`, `node-dotenv`, `python-dotenv`) with deterministic output and contract exit codes; all four are differential-certified against the pinned upstream oracles (50-case corpus, 400 fixed-seed differential cases, and 10 public OSS `.env.example` files). Reports are redacted by default (`--show-values` opts in with a warning), diagnostics go to stderr, and `--out` writes atomically.
+**Status:** `envdrift check` compares all four certified profiles (`docker-cli`, `compose`, `node-dotenv`, `python-dotenv`) with deterministic output and contract exit codes; all four are differential-certified against the pinned upstream oracles (corpus and goldens: [oracle/README.md](oracle/README.md)). Reports are redacted by default (`--show-values` opts in with a warning), diagnostics go to stderr, and `--out` writes atomically.
 
 ## Install
 
-1. **GitHub Action** — no toolchain in the job (full example in [Real-world usage](#real-world-usage)):
+1. **GitHub Action** — no toolchain in the job, pinned to the release commit (full example in [Real-world usage](#real-world-usage)):
 
    ```yaml
-   - uses: dhjohan/EnvDrift@v0.1.5
+   - uses: dhjohan/EnvDrift@dba6adac66c614524b70e0e9d0bef2695f0bc53c # v0.1.5
      with:
        path: .env.example
    ```
@@ -135,7 +116,7 @@ EnvDrift is a library-level dotenv compatibility tool: it loads a single `.env` 
    ./envdrift_v0.1.5_linux_amd64 version   # envdrift version 0.1.5
    ```
 
-3. **Go toolchain (Go 1.26+)** — the CLI links only the pinned upstream Go parsers and the small dependency set they require (`compose-go`, `docker/cli`, `logrus`, `golang.org/x/sys`); the JSON-schema validator runs in tests only. Full attribution: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+3. **Go toolchain** — required only for `go install` and source builds (the prebuilt binary and the Action need no Go). Use the Go version declared in [go.mod](go.mod) (currently Go 1.26.11+). The CLI links only the pinned upstream Go parsers and their small dependency set (see [go.mod](go.mod)); the JSON-schema validator runs in tests only. Full attribution: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
    ```sh
    # Install the CLI with the Go toolchain:
@@ -159,21 +140,8 @@ envdrift check .env --profiles docker-cli,compose   # compare a subset
 envdrift check .env --base-env base.json  # supply a simulated base environment (JSON object of strings)
 ```
 
-Example — value drift between two readers:
-
-```sh
-$ printf 'A=${VAR:-default}\n' > drift.env
-$ printf '{"VAR":"set"}\n' > base.json
-$ envdrift check drift.env --base-env base.json --profiles docker-cli,compose
-envdrift 0.1.5
-ENV_VALUE_DRIFT A
-  compose=string(len=3)
-  docker-cli=string(len=15)
-  Key values differ across accepted profiles.
-1 findings (0 ignored), exit 1
-```
-
-By default the report shows **states and value lengths only** — never raw values. Add `--show-values` to include the concrete values (with a stderr warning).
+Reports are redacted by default — **states and value lengths only**, never raw
+values; `--show-values` opts in (see the demo above).
 
 ### `check` flags
 
@@ -211,12 +179,16 @@ Precedence: `2 → 3 → 1 → 4 → 0`. `--fail-on never` suppresses only exit 
 | `node-dotenv` | motdotla/dotenv (default `parse()`) | v18.0.10 |
 | `python-dotenv` | theskumar/python-dotenv `dotenv_values(interpolate=True)` | v1.2.4 |
 
-Exact commits, APIs, licenses, and known limitations: `profiles/manifest.json` and [docs/profiles.md](docs/profiles.md).
+Exact commits, APIs, licenses, and known limitations: [profiles/manifest.json](profiles/manifest.json) and [docs/profiles.md](docs/profiles.md).
+
+**Scope:** EnvDrift compares the certified parser APIs above — not full runtime behavior or Compose YAML resolution. A clean result (exit `0`) applies only to the selected `--profiles` and the supplied `--base-env`; incomplete or uncertified analysis is reported as exit `3`, never treated as compatibility.
 
 ## Real-world usage
 
-EnvDrift is a CI gate against a repository's own `.env.example`. It needs no
-network, no credentials, and never stores the file:
+EnvDrift is a CI gate against a repository's own `.env.example`. The CLI performs
+no network access, needs no credentials, never inherits the host environment, and
+never stores the file. (The GitHub Action below requires network access only to
+download the selected release binary and its checksums.)
 
 ```sh
 envdrift check .env.example --format sarif --out env-drift.sarif
@@ -233,9 +205,9 @@ envdrift check .env.example --base-env base.json --format text
 
 GitHub Actions — any non-zero exit fails the build, and the SARIF report is
 uploaded to Code Scanning (PR annotations and the Security tab) and as a build
-artifact regardless of the verdict. The binary is pinned to a release tag and
-SHA256-verified on download, so the gate is reproducible; reserve `@latest` for
-local experimentation.
+artifact regardless of the verdict. The Action is pinned to a commit SHA, and the
+CLI binary it downloads is version-pinned to a release tag and checksum-verified
+against `SHA256SUMS`; reserve `@latest` for local experimentation.
 
 Use the [GitHub Action](https://github.com/marketplace/actions/envdrift) — no Go
 toolchain in the job:
@@ -251,7 +223,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: dhjohan/EnvDrift@v0.1.5
+      - uses: dhjohan/EnvDrift@dba6adac66c614524b70e0e9d0bef2695f0bc53c # v0.1.5
         id: drift
         with:
           path: .env.example
@@ -268,16 +240,18 @@ jobs:
         with:
           sarif_file: env-drift.sarif
       - name: report verdict
+        if: always()
         run: |
           echo "exit code: ${{ steps.drift.outputs.exit-code }}"
           echo "drift: ${{ steps.drift.outputs.drift }}"
 ```
 
 Action inputs mirror the CLI: `path` (required), `base-env`, `profiles`, `format`,
-`out`, `fail-on`, `show-values`, `version` (release tag, default `v0.1.5`), and
-`token` (only for private repositories). Outputs: `exit-code` (the contract exit
-code) and `drift` (`true` on exit 1). Pinning the tag in `uses:` pins the tool;
-`version` only needs overriding to test a different release.
+`out`, `fail-on`, `show-values`, `version` (CLI release tag the Action downloads,
+default `v0.1.5`), and `token` (only for private repositories). Outputs:
+`exit-code` (the contract exit code) and `drift` (`true` on exit 1). Pin `uses:`
+to a commit SHA (tag in the comment) to pin the Action itself; `version` only
+needs overriding to test a different CLI release.
 
 Or bring your own toolchain (`go install` in a step) if you prefer:
 
@@ -296,7 +270,7 @@ pre-commit — the same gate as a local hook (needs `envdrift` on your `PATH`, s
 # .pre-commit-config.yaml
 repos:
   - repo: https://github.com/dhjohan/EnvDrift
-    rev: v0.1.5
+    rev: dba6adac66c614524b70e0e9d0bef2695f0bc53c  # v0.1.5
     hooks:
       - id: envdrift
 ```
