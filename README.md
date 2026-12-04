@@ -5,6 +5,8 @@
 [![license](https://img.shields.io/github/license/dhjohan/EnvDrift)](LICENSE)
 [![Marketplace](https://img.shields.io/badge/marketplace-envdrift-blue?logo=github)](https://github.com/marketplace/actions/envdrift)
 
+![EnvDrift demo](docs/demo.gif)
+
 EnvDrift compares how four pinned dotenv implementations parse the same file, exposing configuration drift before deployment — pure Go, no external runtimes.
 
 ## Why EnvDrift
@@ -39,7 +41,7 @@ One file, four readers. By default the report shows **states and value lengths o
 
 ```sh
 $ envdrift check ci.env --base-env base.json
-envdrift 0.1.4
+envdrift 0.1.5
 ENV_VALUE_DRIFT DEFAULTED
   compose=string(len=8)
   docker-cli=string(len=24)
@@ -71,7 +73,7 @@ The same run with `--show-values` (values printed to stdout, a secret warning to
 
 ```sh
 $ envdrift check ci.env --base-env base.json --show-values
-envdrift 0.1.4
+envdrift 0.1.5
 ENV_VALUE_DRIFT DEFAULTED
   compose=string("fallback")
   docker-cli=string("${MISSING_KEY:-fallback}")
@@ -116,18 +118,35 @@ EnvDrift is a library-level dotenv compatibility tool: it loads a single `.env` 
 
 ## Install
 
-Requires **Go 1.26+**. The release binary links only the pinned upstream Go parsers and the small dependency set they require (`compose-go`, `docker/cli`, `logrus`, `golang.org/x/sys`); the JSON-schema validator runs in tests only. Full attribution: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+1. **GitHub Action** — no toolchain in the job (full example in [Real-world usage](#real-world-usage)):
 
-```sh
-# Install the CLI with the Go toolchain:
-go install github.com/dhjohan/EnvDrift/cmd/envdrift@latest
+   ```yaml
+   - uses: dhjohan/EnvDrift@v0.1.5
+     with:
+       path: .env.example
+   ```
 
-# Or build from a clone of the repo:
-go build -o bin/envdrift ./cmd/envdrift
-./bin/envdrift version
-```
+2. **Prebuilt binary** — attached to each [release](https://github.com/dhjohan/EnvDrift/releases), no Go toolchain needed, together with `SHA256SUMS`, `LICENSE`, and `THIRD_PARTY_NOTICES.md`:
 
-Prebuilt binaries for Linux, macOS, and Windows (amd64 and arm64) are attached to each [release](https://github.com/dhjohan/EnvDrift/releases), with `SHA256SUMS`, `LICENSE`, and `THIRD_PARTY_NOTICES.md`. Binaries built from a clone report the VCS-stamped version (for example `0.1.1+dirty`); release binaries and `go install` report the tagged version.
+   ```sh
+   # Linux amd64; swap os_arch for your platform (see the release page and SHA256SUMS):
+   curl -LO https://github.com/dhjohan/EnvDrift/releases/download/v0.1.5/envdrift_v0.1.5_linux_amd64
+   chmod +x envdrift_v0.1.5_linux_amd64
+   ./envdrift_v0.1.5_linux_amd64 version   # envdrift version 0.1.5
+   ```
+
+3. **Go toolchain (Go 1.26+)** — the CLI links only the pinned upstream Go parsers and the small dependency set they require (`compose-go`, `docker/cli`, `logrus`, `golang.org/x/sys`); the JSON-schema validator runs in tests only. Full attribution: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+   ```sh
+   # Install the CLI with the Go toolchain:
+   go install github.com/dhjohan/EnvDrift/cmd/envdrift@latest
+
+   # Or build from a clone of the repo:
+   go build -o bin/envdrift ./cmd/envdrift
+   ./bin/envdrift version
+   ```
+
+Binaries built from a clone report the VCS-stamped version (for example `0.1.5+dirty`); release binaries and `go install` report the tagged version.
 
 ## Usage
 
@@ -146,7 +165,7 @@ Example — value drift between two readers:
 $ printf 'A=${VAR:-default}\n' > drift.env
 $ printf '{"VAR":"set"}\n' > base.json
 $ envdrift check drift.env --base-env base.json --profiles docker-cli,compose
-envdrift 0.1.1
+envdrift 0.1.5
 ENV_VALUE_DRIFT A
   compose=string(len=3)
   docker-cli=string(len=15)
@@ -212,9 +231,11 @@ document:
 envdrift check .env.example --base-env base.json --format text
 ```
 
-GitHub Actions — any non-zero exit fails the build, and the report is uploaded
-regardless of the verdict. The binary is pinned to a release tag and SHA256-verified
-on download, so the gate is reproducible; reserve `@latest` for local experimentation.
+GitHub Actions — any non-zero exit fails the build, and the SARIF report is
+uploaded to Code Scanning (PR annotations and the Security tab) and as a build
+artifact regardless of the verdict. The binary is pinned to a release tag and
+SHA256-verified on download, so the gate is reproducible; reserve `@latest` for
+local experimentation.
 
 Use the [GitHub Action](https://github.com/marketplace/actions/envdrift) — no Go
 toolchain in the job:
@@ -222,6 +243,9 @@ toolchain in the job:
 ```yaml
 name: env-drift
 on: [push, pull_request]
+permissions:
+  contents: read
+  security-events: write  # required by upload-sarif
 jobs:
   envdrift:
     runs-on: ubuntu-latest
@@ -238,6 +262,11 @@ jobs:
         with:
           name: env-drift.sarif
           path: env-drift.sarif
+      - name: upload SARIF to Code Scanning
+        uses: github/codeql-action/upload-sarif@e0e3dcbcfb87d699a50135fa81515a2f98d6cb3a # v3.39.5
+        if: always()
+        with:
+          sarif_file: env-drift.sarif
       - name: report verdict
         run: |
           echo "exit code: ${{ steps.drift.outputs.exit-code }}"
@@ -260,6 +289,18 @@ Or bring your own toolchain (`go install` in a step) if you prefer:
         run: go install github.com/dhjohan/EnvDrift/cmd/envdrift@v0.1.5 && envdrift check .env.example --format sarif --out env-drift.sarif
 ```
 
+pre-commit — the same gate as a local hook (needs `envdrift` on your `PATH`, see
+[Install](#install); hook manifest: [.pre-commit-hooks.yaml](.pre-commit-hooks.yaml)):
+
+```yaml
+# .pre-commit-config.yaml
+repos:
+  - repo: https://github.com/dhjohan/EnvDrift
+    rev: v0.1.5
+    hooks:
+      - id: envdrift
+```
+
 To see EnvDrift applied to realistic files, run it over the scenario corpus:
 `fixtures/realworld/` (documented in [fixtures/realworld/README.md](fixtures/realworld/README.md)).
 
@@ -274,6 +315,7 @@ To see EnvDrift applied to realistic files, run it over the scenario corpus:
 - [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) — third-party licenses shipped in a release
 - [SECURITY.md](SECURITY.md) — security policy and private vulnerability reporting
 - [oracle/README.md](oracle/README.md) — pinned upstream oracle runners and golden outcomes (test tooling only)
+- [docs/demo.tape](docs/demo.tape) — vhs script that renders the demo GIF at the top (`vhs docs/demo.tape`)
 
 ## Build and test
 
