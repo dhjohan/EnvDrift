@@ -11,15 +11,13 @@ EnvDrift compares how four pinned dotenv implementations parse the same file, ex
 
 ## Why EnvDrift
 
-Docker CLI `--env-file`, Compose, Node's `dotenv`, and Python's `python-dotenv` parse the same `.env` file differently: quoting, `$VAR` interpolation, escapes, and what counts as an error all vary. That drift usually surfaces at deploy time. EnvDrift runs one file through all four pinned implementations and reports exactly where they diverge.
+Docker CLI `--env-file`, Compose, Node's `dotenv`, and Python's `python-dotenv` parse the same `.env` file differently — quoting, `$VAR` interpolation, escapes, and what counts as an error all vary — and that drift usually surfaces at deploy time. EnvDrift runs one file through all four implementations (each differential-certified against its pinned upstream oracle: [oracle/README.md](oracle/README.md)) and reports exactly where they diverge.
 
-## 60-second demo
+The binary is pure Go and hermetic — no Node/Python at runtime, no network, no telemetry, no shell execution. `envdrift check` produces deterministic output in three formats — text, JSON (schema v1), and SARIF 2.1.0 — with redaction on by default, diagnostics on stderr, and atomic `--out` writes.
 
-With `envdrift` on your `PATH` (see [Install](#install) — `go install` or a
-prebuilt binary; building from source is the alternative there). The demo uses
-POSIX shell heredocs — on Windows, use WSL or Git Bash.
+## Quick start
 
-A CI-shaped `.env` (synthetic values only):
+With `envdrift` on your `PATH` (see [Install](#install)). POSIX shell; on Windows use WSL or Git Bash. A CI-shaped `.env` (synthetic values only):
 
 ```sh
 cat > ci.env <<'EOF'
@@ -67,8 +65,7 @@ ENV_VALUE_DRIFT REGISTRY
 4 findings (0 ignored), exit 1
 ```
 
-`--show-values` opts into concrete values (a secret warning goes to stderr) —
-here narrowed to a single key with `--only-key`:
+`--show-values` opts into concrete values (a secret warning goes to stderr) — here narrowed to one key with `--only-key`:
 
 ```sh
 $ envdrift check ci.env --base-env base.json --show-values --only-key IMAGE_NAME
@@ -85,29 +82,16 @@ envdrift: warning: --show-values is enabled; the report may contain secrets
 
 Three lessons from one file:
 
-- **Interpolation splits the field.** Compose and `python-dotenv` expand `${VAR}`; Node `dotenv` and Docker CLI pass it through literally. The same `IMAGE_NAME` line is `1.4.2` to two readers and `${IMAGE_TAG}` to the other two.
-- **Empty is not unset.** With `MISSING_KEY=""` present, Compose still uses the fallback (`fallback`, 8 chars) while `python-dotenv` yields an empty value — the same line produces three distinct values.
-- **Escape handling differs.** `\$HOME` reads as a single `\` in Compose and as literal `\$HOME` (6 chars) elsewhere.
+- **Interpolation splits the field** — Compose and `python-dotenv` expand `${VAR}` (so `IMAGE_NAME` is `1.4.2`); Node `dotenv` and Docker CLI pass it through literally (`${IMAGE_TAG}`).
+- **Empty is not unset** — with `MISSING_KEY=""` present, Compose still uses the fallback (`fallback`, 8 chars) while `python-dotenv` yields an empty value.
+- **Escape handling differs** — `\$HOME` reads as a single `\` in Compose, and as literal `\$HOME` (6 chars) in the other three.
 
-Exit `1` is the drift verdict, which is exactly what you want in CI. `--fail-on never` turns the tool into a pure reporter (`exit 0` on drift).
-
-## Overview
-
-EnvDrift is a library-level dotenv compatibility tool: it loads a single `.env` file and runs it through four certified profiles — Docker CLI (`pkg/kvfile`), Compose (`compose-go/dotenv.ParseWithLookup`), Node (`motdotla/dotenv`, default `parse()`), and Python (`python-dotenv`, `interpolate=True`) — then reports divergence in acceptance, key presence, nullness, or values. The binary is pure Go and hermetic (no Node/Python at runtime, no network, no telemetry, no shell execution) and emits deterministic text, JSON (schema v1), and SARIF 2.1.0 output for CI and agent workflows.
-
-**Status:** `envdrift check` compares all four certified profiles (`docker-cli`, `compose`, `node-dotenv`, `python-dotenv`) with deterministic output and contract exit codes; all four are differential-certified against the pinned upstream oracles (corpus and goldens: [oracle/README.md](oracle/README.md)). Reports are redacted by default (`--show-values` opts in with a warning), diagnostics go to stderr, and `--out` writes atomically.
+Exit `1` is the drift verdict, exactly what you want in CI; `--fail-on never` turns the tool into a pure reporter (`exit 0` on drift).
 
 ## Install
 
-1. **GitHub Action** — no toolchain in the job, pinned to the release commit (full example in [Real-world usage](#real-world-usage)):
-
-   ```yaml
-   - uses: dhjohan/EnvDrift@dba6adac66c614524b70e0e9d0bef2695f0bc53c # v0.1.5
-     with:
-       path: .env.example
-   ```
-
-2. **Prebuilt binary** — attached to each [release](https://github.com/dhjohan/EnvDrift/releases), no Go toolchain needed, together with `SHA256SUMS`, `LICENSE`, and `THIRD_PARTY_NOTICES.md`:
+1. **GitHub Action** — no toolchain in the job, pinned to the release commit (`dba6adac… # v0.1.5`). Full example in [Real-world usage](#real-world-usage).
+2. **Prebuilt binary** — attached to each [release](https://github.com/dhjohan/EnvDrift/releases) (with `SHA256SUMS`, `LICENSE`, `THIRD_PARTY_NOTICES.md`), no Go toolchain needed:
 
    ```sh
    # Linux amd64; swap os_arch for your platform (see the release page and SHA256SUMS):
@@ -116,7 +100,7 @@ EnvDrift is a library-level dotenv compatibility tool: it loads a single `.env` 
    ./envdrift_v0.1.5_linux_amd64 version   # envdrift version 0.1.5
    ```
 
-3. **Go toolchain** — required only for `go install` and source builds (the prebuilt binary and the Action need no Go). Use the Go version declared in [go.mod](go.mod) (currently Go 1.26.11+). The CLI links only the pinned upstream Go parsers and their small dependency set (see [go.mod](go.mod)); the JSON-schema validator runs in tests only. Full attribution: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+3. **Go toolchain** (only for `go install` and source builds; the prebuilt binary and the Action need no Go) — use the version declared in [go.mod](go.mod), currently Go 1.26.11+. Dependency set: [go.mod](go.mod); third-party licenses: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
    ```sh
    # Install the CLI with the Go toolchain:
@@ -132,16 +116,15 @@ Binaries built from a clone report the VCS-stamped version (for example `0.1.5+d
 ## Usage
 
 ```sh
-envdrift version                          # print the version
-envdrift profiles                         # list the four profiles and pinned upstream versions
-envdrift check .env                       # compare .env across all four profiles
-envdrift check -                          # read the env file from stdin
-envdrift check .env --profiles docker-cli,compose   # compare a subset
-envdrift check .env --base-env base.json  # supply a simulated base environment (JSON object of strings)
+envdrift version                                 # print the version
+envdrift profiles                                # list the four profiles and pinned upstream versions
+envdrift check .env                              # compare .env across all four profiles
+envdrift check -                                 # read the env file from stdin
+envdrift check .env --profiles docker-cli,compose # compare a subset
+envdrift check .env --base-env base.json         # supply a simulated base environment (JSON object of strings)
 ```
 
-Reports are redacted by default — **states and value lengths only**, never raw
-values; `--show-values` opts in (see the demo above).
+Reports are redacted by default — **states and value lengths only**, never raw values; `--show-values` opts in (see the [demo](#quick-start)).
 
 ### `check` flags
 
@@ -185,32 +168,19 @@ Exact commits, APIs, licenses, and known limitations: [profiles/manifest.json](p
 
 ## Real-world usage
 
-EnvDrift is a CI gate against a repository's own `.env.example`. The CLI performs
-no network access, needs no credentials, never inherits the host environment, and
-never stores the file. (The GitHub Action below requires network access only to
-download the selected release binary and its checksums.)
+EnvDrift is a CI gate against a repository's own `.env.example`. The CLI performs no network access, needs no credentials, never inherits the host environment, and never stores the file. (The GitHub Action below requires network access only to download the selected release binary and its checksums.)
 
 ```sh
 envdrift check .env.example --format sarif --out env-drift.sarif
 echo "exit: $?"    # 0 no drift, 1 drift, 3 incomplete, 4 all rejected, 2 error
-```
 
-Optionally supply a simulated base environment (a JSON object of strings) so
-`${VAR}` interpolation is evaluated against known values instead of an empty
-document:
-
-```sh
+# with a simulated base environment (JSON object of strings) for ${VAR} interpolation:
 envdrift check .env.example --base-env base.json --format text
 ```
 
-GitHub Actions — any non-zero exit fails the build, and the SARIF report is
-uploaded to Code Scanning (PR annotations and the Security tab) and as a build
-artifact regardless of the verdict. The Action is pinned to a commit SHA, and the
-CLI binary it downloads is version-pinned to a release tag and checksum-verified
-against `SHA256SUMS`; reserve `@latest` for local experimentation.
+GitHub Actions: any non-zero exit fails the build, while the SARIF report uploads to Code Scanning (PR annotations and the Security tab) and to the artifact store regardless of the verdict. The Action is pinned to a commit SHA, and the CLI binary it downloads is version-pinned to a release tag and checksum-verified against `SHA256SUMS`. Reserve `@latest` for local experimentation.
 
-Use the [GitHub Action](https://github.com/marketplace/actions/envdrift) — no Go
-toolchain in the job:
+Use the [GitHub Action](https://github.com/marketplace/actions/envdrift) — no Go toolchain in the job:
 
 ```yaml
 name: env-drift
@@ -246,14 +216,9 @@ jobs:
           echo "drift: ${{ steps.drift.outputs.drift }}"
 ```
 
-Action inputs mirror the CLI: `path` (required), `base-env`, `profiles`, `format`,
-`out`, `fail-on`, `show-values`, `version` (CLI release tag the Action downloads,
-default `v0.1.5`), and `token` (only for private repositories). Outputs:
-`exit-code` (the contract exit code) and `drift` (`true` on exit 1). Pin `uses:`
-to a commit SHA (tag in the comment) to pin the Action itself; `version` only
-needs overriding to test a different CLI release.
+Inputs mirror the CLI: `path` (required), `base-env`, `profiles`, `format`, `out`, `fail-on`, `show-values`, `version` (CLI release the Action downloads, default `v0.1.5`), `token` (private repos only). Outputs: `exit-code` and `drift` (`true` on exit 1). Pin `uses:` to a commit SHA to pin the Action; override `version` only to test a different CLI release.
 
-Or bring your own toolchain (`go install` in a step) if you prefer:
+Or bring your own toolchain (`go install` in a step):
 
 ```yaml
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -263,8 +228,7 @@ Or bring your own toolchain (`go install` in a step) if you prefer:
         run: go install github.com/dhjohan/EnvDrift/cmd/envdrift@v0.1.5 && envdrift check .env.example --format sarif --out env-drift.sarif
 ```
 
-pre-commit — the same gate as a local hook (needs `envdrift` on your `PATH`, see
-[Install](#install); hook manifest: [.pre-commit-hooks.yaml](.pre-commit-hooks.yaml)):
+pre-commit — the same gate as a local hook (needs `envdrift` on your `PATH`, see [Install](#install); manifest: [.pre-commit-hooks.yaml](.pre-commit-hooks.yaml)):
 
 ```yaml
 # .pre-commit-config.yaml
@@ -275,21 +239,20 @@ repos:
       - id: envdrift
 ```
 
-To see EnvDrift applied to realistic files, run it over the scenario corpus:
-`fixtures/realworld/` (documented in [fixtures/realworld/README.md](fixtures/realworld/README.md)).
+To see EnvDrift applied to realistic files: `fixtures/realworld/` ([documented](fixtures/realworld/README.md)).
 
 ## Docs
 
-- [docs/architecture.md](docs/architecture.md) — components, dependency boundaries, and ADRs
-- [docs/behavior.md](docs/behavior.md) — frozen behavioral contract (value states, finding IDs, exit codes, filtering, redaction)
-- [docs/profiles.md](docs/profiles.md) — profile pins and limitations
-- [docs/json-schema.md](docs/json-schema.md) — report schema v1
+- [docs/behavior.md](docs/behavior.md) — frozen contract: value states, finding IDs, exit codes, filtering, redaction
+- [docs/profiles.md](docs/profiles.md) — certified pins, APIs, and limitations
+- [docs/architecture.md](docs/architecture.md) — components and dependency boundaries
+- [docs/json-schema.md](docs/json-schema.md) — report schema (v1)
 - [docs/security.md](docs/security.md) — hermeticity and secret safety
-- [docs/upstream-refresh.md](docs/upstream-refresh.md) — runbook for moving a certified upstream pin
+- [docs/upstream-refresh.md](docs/upstream-refresh.md) — moving a certified upstream pin
+- [oracle/README.md](oracle/README.md) — pinned oracle runners and golden outcomes (test-only tooling)
 - [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) — third-party licenses shipped in a release
 - [SECURITY.md](SECURITY.md) — security policy and private vulnerability reporting
-- [oracle/README.md](oracle/README.md) — pinned upstream oracle runners and golden outcomes (test tooling only)
-- [docs/demo.tape](docs/demo.tape) — vhs script that renders the demo GIF at the top (`vhs docs/demo.tape`)
+- [docs/demo.tape](docs/demo.tape) — vhs script rendering the demo GIF above (`vhs docs/demo.tape`)
 
 ## Build and test
 
@@ -298,11 +261,8 @@ go test ./...
 go build -o bin/envdrift ./cmd/envdrift
 ```
 
-Run the unified static verification gate (format + vet + compile + tests, fail-fast):
-`make check` (Unix) or `scripts/check.ps1` (Windows PowerShell).
-
-Run the end-to-end verification (builds the binary and exercises it):
-`make verify` (Unix) or `scripts/verify.ps1` (Windows PowerShell).
+- Static gate (format, vet, compile, tests): `make check` / `scripts/check.ps1`
+- End-to-end gate (builds the binary, exercises it): `make verify` / `scripts/verify.ps1`
 
 ## Contributing
 
