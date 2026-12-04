@@ -3,6 +3,7 @@
 [![CI](https://github.com/dhjohan/EnvDrift/actions/workflows/ci.yml/badge.svg)](https://github.com/dhjohan/EnvDrift/actions/workflows/ci.yml)
 [![release](https://img.shields.io/github/v/release/dhjohan/EnvDrift)](https://github.com/dhjohan/EnvDrift/releases)
 [![license](https://img.shields.io/github/license/dhjohan/EnvDrift)](LICENSE)
+[![Marketplace](https://img.shields.io/badge/marketplace-envdrift-blue?logo=github)](https://github.com/marketplace/actions/envdrift)
 
 EnvDrift compares how four pinned dotenv implementations parse the same file, exposing configuration drift before deployment — pure Go, no external runtimes.
 
