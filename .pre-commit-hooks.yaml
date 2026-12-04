@@ -1,0 +1,7 @@
+- id: envdrift
+  name: envdrift dotenv drift check
+  description: Compare .env.example across the four certified dotenv profiles; fails on drift (exit 1).
+  entry: envdrift check .env.example
+  language: system
+  pass_filenames: false
+  files: '\.env\.example$'
