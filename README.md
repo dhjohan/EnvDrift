@@ -90,28 +90,57 @@ Exit `1` is the drift verdict, exactly what you want in CI; `--fail-on never` tu
 
 ## Install
 
-1. **GitHub Action** — no toolchain in the job, pinned to the release commit (`dba6adac… # v0.1.5`). Full example in [Real-world usage](#real-world-usage).
-2. **Prebuilt binary** — attached to each [release](https://github.com/dhjohan/EnvDrift/releases) (with `SHA256SUMS`, `LICENSE`, `THIRD_PARTY_NOTICES.md`), no Go toolchain needed:
+Three install paths — only the last one needs a Go toolchain. Whichever you pick, confirm with `envdrift version`.
 
-   ```sh
-   # Linux amd64; swap os_arch for your platform (see the release page and SHA256SUMS):
-   curl -LO https://github.com/dhjohan/EnvDrift/releases/download/v0.1.5/envdrift_v0.1.5_linux_amd64
-   chmod +x envdrift_v0.1.5_linux_amd64
-   ./envdrift_v0.1.5_linux_amd64 version   # envdrift version 0.1.5
-   ```
+### GitHub Action
 
-3. **Go toolchain** (only for `go install` and source builds; the prebuilt binary and the Action need no Go) — use the version declared in [go.mod](go.mod), currently Go 1.26.11+. Dependency set: [go.mod](go.mod); third-party licenses: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Add a step to any workflow; the job needs no Go toolchain. The Action (pinned by commit SHA) downloads the pinned release binary and runs it — a non-zero exit fails the step. All inputs, outputs, and SARIF upload: [Real-world usage](#real-world-usage).
 
-   ```sh
-   # Install the CLI with the Go toolchain:
-   go install github.com/dhjohan/EnvDrift/cmd/envdrift@latest
+```yaml
+name: env-drift
+on: [push, pull_request]
+jobs:
+  envdrift:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dhjohan/EnvDrift@dba6adac66c614524b70e0e9d0bef2695f0bc53c # v0.1.5
+        with:
+          path: .env.example   # the dotenv file to compare
+```
 
-   # Or build from a clone of the repo:
-   go build -o bin/envdrift ./cmd/envdrift
-   ./bin/envdrift version
-   ```
+### Prebuilt binary
 
-Binaries built from a clone report the VCS-stamped version (for example `0.1.5+dirty`); release binaries and `go install` report the tagged version.
+Download for your platform from the [releases page](https://github.com/dhjohan/EnvDrift/releases) — Linux, macOS, and Windows (amd64, arm64) — verify against the published `SHA256SUMS`, and run (on macOS, use `shasum -a 256 -c SHA256SUMS`):
+
+```sh
+# Linux amd64 shown; swap os_arch for your platform (windows assets end in .exe):
+curl -LO https://github.com/dhjohan/EnvDrift/releases/download/v0.1.5/envdrift_v0.1.5_linux_amd64
+curl -LO https://github.com/dhjohan/EnvDrift/releases/download/v0.1.5/SHA256SUMS
+sha256sum --ignore-missing -c SHA256SUMS          # verifies the download
+chmod +x envdrift_v0.1.5_linux_amd64
+./envdrift_v0.1.5_linux_amd64 version              # envdrift version 0.1.5
+```
+
+Release binaries report the tagged version. Each release also attaches `LICENSE` and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+### Go toolchain
+
+For `go install` or building from source; needs the Go version declared in [go.mod](go.mod) (currently Go 1.26.11+):
+
+```sh
+# Install the tagged release as $GOPATH/bin/envdrift (use @latest for the newest):
+go install github.com/dhjohan/EnvDrift/cmd/envdrift@v0.1.5
+envdrift version                                 # envdrift version 0.1.5
+
+# Or build from a clone of the repo:
+git clone https://github.com/dhjohan/EnvDrift.git
+cd EnvDrift
+go build -o bin/envdrift ./cmd/envdrift          # on Windows the output is bin\envdrift
+./bin/envdrift version    # reports the VCS-stamped version (for example 0.1.5+dirty)
+```
+
+The CLI links only the pinned upstream Go parsers and their small dependency set (see [go.mod](go.mod)); third-party licenses: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ## Usage
 
